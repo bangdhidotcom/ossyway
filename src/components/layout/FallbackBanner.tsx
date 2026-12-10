@@ -1,9 +1,9 @@
 import { TriangleAlert } from 'lucide-react'
 
 /**
- * FallbackBanner — blueprint §3.0: banner "Mode Fallback Siaga / Mode Studi Kasus"
- * saat tanpa LLM/API (§D1, §7.4). Tampil ketika client tidak membawa key LLM/MAGMA
- * (mock-first): aplikasi tetap 100% berfungsi dengan data sintetis.
+ * FallbackBanner — blueprint §3.0: banner status data (§D1, §7.4). Tampil ketika
+ * client tidak membawa key LLM/MAGMA. Kopy jujur Fase LIVE (10 Des 2026):
+ * bahaya = pratinjau statis (MAGMA menyusul), jalan & titik kumpul = OSM riil.
  */
 export default function FallbackBanner() {
   const env = import.meta.env
@@ -19,9 +19,10 @@ export default function FallbackBanner() {
       <div className="mx-auto flex w-full max-w-page items-center gap-2 px-4 py-1.5 lg:px-6">
         <TriangleAlert aria-hidden size={14} className="shrink-0 text-amber" />
         <p className="text-caption text-ink">
-          <span className="font-semibold text-amber">Mode Studi Kasus</span>
-          <span className="text-muted"> — data sintetis, bukan live. Mode Fallback Siaga:
-          jika koneksi terputus, panduan tetap tampil otomatis.</span>
+          <span className="font-semibold text-amber">Data Bahaya Pratinjau</span>
+          <span className="text-muted"> — KRB, lahar, abu &amp; status gunung masih statis
+          (integrasi langsung MAGMA API menyusul); jaringan jalan &amp; titik kumpul = data riil
+          OpenStreetMap. Mode Fallback Siaga: panduan tetap tampil otomatis bila koneksi terputus.</span>
         </p>
       </div>
     </div>

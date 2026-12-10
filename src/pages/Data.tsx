@@ -22,7 +22,11 @@ const PIPELINE_PREFIX: Record<string, string> = {
 
 function pipelineRow(t: TelemetryLog): string {
   const prefix = PIPELINE_PREFIX[t.layer] ?? t.source
-  const when = t.last_sync.startsWith('Versi') ? t.last_sync : `Sinkron ${t.last_sync}`
+  // 'Versi …' & 'Pratinjau …' = label berdiri sendiri (bukan "Sinkron <…>")
+  const when =
+    t.last_sync.startsWith('Versi') || t.last_sync.startsWith('Pratinjau')
+      ? t.last_sync
+      : `Sinkron ${t.last_sync}`
   return `${prefix}: ${when} [${t.status}]`
 }
 
@@ -75,13 +79,13 @@ export default function Data() {
           <dl className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-3">
               <dt className="text-caption text-muted">Anomali Termal Satelit</dt>
-              {/* Angka FIRMS = nilai pipeline (mode studi kasus §D1) */}
-              <dd className="font-mono text-sm font-semibold text-sky">2 Titik (NASA FIRMS)</dd>
+              {/* Angka FIRMS = nilai pratinjau (bukan stream live — API key siap, Fase 1) */}
+              <dd className="font-mono text-sm font-semibold text-sky">2 Titik (NASA FIRMS · pratinjau)</dd>
             </div>
             <div className="flex items-center justify-between gap-3">
               <dt className="text-caption text-muted">Curah Hujan Hulu</dt>
               <dd className="font-mono text-sm font-semibold text-sky">
-                {SYNTHETIC_WEATHER.summit_rain_mm_h} mm/jam
+                {SYNTHETIC_WEATHER.summit_rain_mm_h} mm/jam (pratinjau)
               </dd>
             </div>
           </dl>
@@ -89,7 +93,7 @@ export default function Data() {
 
         <Panel title="Pipeline Sumber Data Terbuka">
           {telemetry.length === 0 ? (
-            <p className="text-caption text-muted">Belum ada sinkronisasi (mode studi kasus).</p>
+            <p className="text-caption text-muted">Belum ada sinkronisasi (pratinjau statis).</p>
           ) : (
             <ul role="list" className="flex flex-col gap-2">
               {telemetry.map((row) => (
@@ -109,7 +113,7 @@ export default function Data() {
           manifest
             ? `manifest.json · dibuat ${manifest.generated_at ?? '—'} · total ${manifest.total_kb ?? '—'} KB (batas 350 KB)`
             : manifestMissing
-              ? 'manifest.json tidak tersedia — memakai angka studi kasus'
+              ? 'manifest.json tidak tersedia — memakai angka pratinjau'
               : 'Memuat manifest.json…'
         }
       >
@@ -124,7 +128,7 @@ export default function Data() {
           </ul>
         ) : (
           <p className="font-mono text-caption text-muted">
-            {manifestMissing ? 'GeoJSON: < 350 KB (mode studi kasus)' : 'Memuat…'}
+            {manifestMissing ? 'GeoJSON: < 350 KB (pratinjau statis)' : 'Memuat…'}
           </p>
         )}
       </Panel>

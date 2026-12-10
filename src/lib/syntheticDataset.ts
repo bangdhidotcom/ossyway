@@ -266,28 +266,29 @@ export const SYNTHETIC_FIELD_REPORT_EXAMPLE = {
 };
 
 // ---------------------------------------------------------------------------
-// Telemetri (mockup §hal4: FIRMS 2 titik, hujan 18.5 mm/jam, sync log)
+// Telemetri — status jujur Fase LIVE 10 Des 2026: OSM = riil (pipeline hari ini),
+// FIRMS & hujan = pratinjau sampai integrasi API (§D1, Fase 1).
 // ---------------------------------------------------------------------------
 export const SYNTHETIC_TELEMETRY: TelemetryLog[] = [
   {
     layer: 'Anomali Termal Satelit',
     source: 'NASA FIRMS',
-    last_sync: '42 mnt lalu',
-    status: 'OK',
+    last_sync: 'Pratinjau (API key siap, sinkron menyusul)',
+    status: 'STALE',
     updatedAt: '2026-12-08T10:18:00Z',
   },
   {
     layer: 'Curah Hujan Hulu',
     source: 'Open-Meteo Wind Rain',
-    last_sync: '18 mnt lalu',
-    status: 'OK',
+    last_sync: 'Pratinjau (integrasi Open-Meteo menyusul)',
+    status: 'STALE',
     updatedAt: '2026-12-08T10:42:00Z',
   },
   {
     layer: 'OSM Road Graph',
     source: 'OpenStreetMap',
-    last_sync: 'Versi Mingguan',
+    last_sync: '10 Des 2026 (Overpass)',
     status: 'OK',
-    updatedAt: '2026-12-08T06:00:00Z',
+    updatedAt: '2026-12-10T09:25:00Z',
   },
 ];

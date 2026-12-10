@@ -13,9 +13,9 @@ export interface StatusBarProps {
 }
 
 const MANIFEST_URL = '/data/manifest.json'
-// §6.3 — angka konsisten mockup (mode studi kasus, §D1)
+// Label jujur Fase LIVE: dataset = pratinjau statis sampai integrasi MAGMA (§D1)
 const MOCK_DATA_AS_OF = '11:00 WIB'
-const MOCK_PIPELINE = 'Studi kasus'
+const MOCK_PIPELINE = 'Pratinjau statis'
 
 interface ManifestShape {
   updated_at?: string
