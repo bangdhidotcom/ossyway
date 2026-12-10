@@ -62,7 +62,7 @@ export default function ChatThread({
   }
 
   return (
-    <div className={cn('overflow-y-auto', className)}>
+    <div className={cn('overscroll-contain overflow-y-auto', className)}>
       <div className="flex min-h-full flex-col justify-end gap-3">
         {messages.map((msg) => (
           <div

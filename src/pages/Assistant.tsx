@@ -353,7 +353,11 @@ export default function Assistant() {
   const isLlmCard = decision.aiSource === 'gemini' || decision.aiSource === 'groq'
 
   return (
-    <div className="flex flex-1 flex-col gap-4 py-4 lg:py-6">
+    // min-h-0 + grid baris `minmax(0,1fr)` (lg): tinggi halaman = tinggi
+    // viewport (tanpa dobel scroll, permintaan 10 Des) — konten yang kepanjangan
+    // scroll DI DALAM masing-masing panel (kartu kiri & thread chat), composer
+    // selalu terpaku di bawah chat. Mobile tetap satu scroll halaman.
+    <div className="flex min-h-0 flex-1 flex-col gap-4 py-4 lg:py-6">
       {/* §3.2 langkah 1 — header layar */}
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-display">OSSYWAY Field AI — Pemandu Evakuasi Berbasis Data Aktif</h1>
@@ -362,10 +366,10 @@ export default function Assistant() {
         </p>
       </header>
 
-      <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-[380px_1fr]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[380px_1fr] lg:grid-rows-[minmax(0,1fr)]">
         {/* KIRI — SATU kotak deterministik: tinggi sejajar chatbox (flex-1),
             offline, diperbarui data terbaru (permintaan 10 Des) */}
-        <aside className="order-2 flex min-h-0 flex-col lg:order-1">
+        <aside className="order-2 flex min-h-0 flex-col overflow-y-auto overscroll-contain lg:order-1">
           <DecisionCard
             data={decision}
             loading={loading}
@@ -386,7 +390,7 @@ export default function Assistant() {
         {/* KANAN — chat box biasa (tanpa panel aksi) */}
         <section
           aria-label="Percakapan asisten"
-          className="card order-1 flex min-h-[440px] flex-col gap-3 p-4 lg:order-2"
+          className="card order-1 flex min-h-[440px] flex-col gap-3 p-4 lg:order-2 lg:min-h-0"
         >
           <ChatThread
             messages={chat.messages}

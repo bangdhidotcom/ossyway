@@ -9,6 +9,28 @@
   display: none !important;
 }
 
+/* Scrollbar tipis & tenang (rapi — permintaan 10 Des: dobel scroll jadi
+   terkendali): 8px, thumb = garis permukaan, track transparan; muncul hanya
+   saat konten benar-benar scroll. Berlaku untuk main, thread chat, & panel. */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--obsidian-border-rgb)) transparent;
+}
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--obsidian-border-rgb));
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--text-secondary-rgb) / 55%);
+}
+
 /* ============================================================
    OSSYWAY DESIGN SYSTEM — blueprint §4.1 & §4.2
    10 token warna PERSIS (jangan diubah, §D/R11). Dark theme
@@ -127,7 +149,7 @@
   }
 }
 
-/* ============ LoadingMark (permintaan 10 Des) � bar berjalan ============ */
+/* ============ LoadingMark (permintaan 10 Des)  bar berjalan ============ */
 @keyframes ossyway-scan {
   0% { transform: translateX(-110%); }
   100% { transform: translateX(320%); }
