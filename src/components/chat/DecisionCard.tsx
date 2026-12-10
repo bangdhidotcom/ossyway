@@ -1,5 +1,6 @@
-import { ShieldCheck } from 'lucide-react'
+import { MapPin, ShieldCheck } from 'lucide-react'
 import { cn } from '../common/cn'
+import type { DecisionCardData, MapFocus } from '../../lib/types'
 
 /**
  * DecisionCard — blueprint §3.2 & §7.3: kartu "PANDUAN TERVERIFIKASI".
@@ -7,26 +8,18 @@ import { cn } from '../common/cn'
  * + timestamp `Data Pukul <WIB>` + badge sumber AI + footer atribusi.
  * Isi 4-poin deterministik = `fallbackRules.ts` (Lane C); di sini kartu
  * menerima data yang sudah terbentuk + state loading (skeleton, §3.2).
+ * Tiap poin punya tombol "Lihat di peta" (`pointTargets` + `onFocusPoint`)
+ * → zoom ke fitur terkait (permintaan 10 Des).
  */
-export interface DecisionCardData {
-  title: string
-  dataAsOf: string
-  points: [string, string, string, string]
-  /**
-   * Label eksplisit per poin (diisi `fallbackRules.buildDecisionCard`).
-   * Kehadirannya membuat UI tidak perlu menebak label dari string poin
-   * (temuan QA V1). Path LLM tanpa field ini → UI memakai label default
-   * + parsing label generik bila poin berawalan "Label: ".
-   */
-  pointLabels?: [string, string, string, string]
-  aiSource: 'gemini' | 'groq' | 'deterministik' | 'fallback'
-}
+export type { DecisionCardData, MapFocus }
 
 export interface DecisionCardProps {
   data: DecisionCardData
   loading?: boolean
   /** Catatan tambahan di dalam kartu (mis. keterangan mode deterministik). */
   note?: string
+  /** Klik "Lihat di peta" pada poin ke-i (target zoom dari `data.pointTargets`). */
+  onFocusPoint?: (target: MapFocus) => void
   className?: string
 }
 
@@ -50,7 +43,7 @@ function splitPointLabel(point: string, explicit?: string): { head: string; body
   return { head, body: point.slice(idx + 2) }
 }
 
-export default function DecisionCard({ data, loading = false, note, className }: DecisionCardProps) {
+export default function DecisionCard({ data, loading = false, note, onFocusPoint, className }: DecisionCardProps) {
   return (
     <article
       aria-label={data.title}
@@ -96,7 +89,7 @@ export default function DecisionCard({ data, loading = false, note, className }:
             return (
               <li key={fallbackLabel} className="flex gap-2 text-sm leading-5">
                 <span className="shrink-0 font-mono text-caption font-bold text-sky">{i + 1}.</span>
-                <span>
+                <span className="flex min-w-0 flex-col gap-1">
                   {pre ? (
                     <>
                       <span className="font-medium text-ink">{pre.head}: </span>
@@ -107,6 +100,16 @@ export default function DecisionCard({ data, loading = false, note, className }:
                       <span className="font-medium text-ink">{fallbackLabel}: </span>
                       <span className="text-muted">{point}</span>
                     </>
+                  )}
+                  {data.pointTargets?.[i] && onFocusPoint && (
+                    <button
+                      type="button"
+                      onClick={() => onFocusPoint(data.pointTargets![i]!)}
+                      className="inline-flex w-fit items-center gap-1 rounded-card border border-line bg-surface px-2 py-0.5 text-caption text-sky transition-colors hover:border-signal/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky"
+                    >
+                      <MapPin aria-hidden size={11} />
+                      Lihat di peta{data.pointTargets[i]!.label ? `: ${data.pointTargets[i]!.label}` : ''}
+                    </button>
                   )}
                 </span>
               </li>

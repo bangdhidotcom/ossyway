@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Send } from 'lucide-react'
 import Button from '../components/common/Button'
 import ChatThread, { type ChatMessage } from '../components/chat/ChatThread'
@@ -63,6 +64,7 @@ function sourceLabel(source: DecisionCardData['aiSource']): string {
 }
 
 export default function Assistant() {
+  const navigate = useNavigate()
   const store = useHazardStore()
   const chat = store.chat
   const [probing, setProbing] = useState(false) // menunggu umpan dari AI
@@ -367,6 +369,11 @@ export default function Assistant() {
           <DecisionCard
             data={decision}
             loading={loading}
+            onFocusPoint={(t) =>
+              navigate(
+                `/?focus=${t.center[0]},${t.center[1]},${t.zoom}${t.label ? `&label=${encodeURIComponent(t.label)}` : ''}`,
+              )
+            }
             note={
               isLlmCard
                 ? 'Diperbarui AI dengan data terkini + umpan balik lapangan Anda.'

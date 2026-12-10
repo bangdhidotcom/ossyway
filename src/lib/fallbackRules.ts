@@ -10,6 +10,7 @@
 // blocked segments (anti-halusinasi, aturan §5.5).
 // ============================================================================
 import * as turf from '@turf/turf';
+import type { Feature, LineString, Point } from 'geojson';
 import type { DecisionCardData, FieldReport, HazardLayer, RoadGraph, Shelter, VolcLevel } from './types';
 import type { ContextPayload } from './types';
 import {
@@ -179,6 +180,11 @@ function evalRutePilihan(input: DecisionCardInput): { text: string; chosen: Rout
     const offRoute = input.blockedSegments.filter((id) => !chosen.edgeIds.includes(id));
     if (offRoute.length > 0) text += `, dialihkan menjauhi ${segmentDisplayName(offRoute[0])}`;
   }
+  // Fase-2 (permintaan 10 Des): rute memakai jalur non-konvensional →
+  // eksplisit di panduan agar user tahu medan yang akan dilalui.
+  if (chosen.offRoad) {
+    text += ', jalur non-konvensional (medan curam — jalan resmi tak terjangkau)';
+  }
   return { text, chosen };
 }
 
@@ -249,15 +255,76 @@ function evalWajibDihindari(input: DecisionCardInput, now: Date): string {
 // Output
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Target zoom peta per poin (permintaan 10 Des — tombol "Lihat di peta")
+// ---------------------------------------------------------------------------
+
+/** Titik tengah edge (untuk target "Wajib Dihindari" = segmen terblokir). */
+function edgeMidpoint(graph: RoadGraph, edgeId: string): LngLat | null {
+  const e = graph.edges.find((x) => x.id === edgeId);
+  if (!e) return null;
+  const a = graph.nodes.find((n) => n.id === e.from);
+  const b = graph.nodes.find((n) => n.id === e.to);
+  if (!a || !b) return null;
+  return [(a.lng + b.lng) / 2, (a.lat + b.lat) / 2];
+}
+
+/** Titik pada LineString lahar yang paling dekat dari `from`. */
+function nearestOnLahar(from: LngLat, input: DecisionCardInput): LngLat | null {
+  for (const l of input.hazardLayers) {
+    if (l.type !== 'lahar' || !l.active || !l.geometry) continue;
+    const g = l.geometry as unknown as Feature;
+    if (g.geometry?.type !== 'LineString') continue;
+    const res = turf.nearestPointOnLine(g as Feature<LineString>, turf.point(from), { units: 'kilometers' }) as unknown;
+    const f = (res as { type: string; features?: Feature<Point>[] }).type === 'FeatureCollection'
+      ? (res as { features: Feature<Point>[] }).features[0]
+      : (res as Feature<Point>);
+    if (f) return f.geometry.coordinates as LngLat;
+  }
+  return null;
+}
+
 /**
  * Susun `DecisionCardData` 4-poin deterministik (§5.5).
  * Urutan poin: [Status Lokasi, Rute Pilihan, Penyesuaian, Wajib Dihindari].
  * `aiSource` = 'deterministik' (LLM enhancer mengganti labelnya, §7.4).
+ * `pointTargets` = koordinat zoom per poin (index sejajar) untuk tombol peta.
  */
 export function buildDecisionCard(input: DecisionCardInput): DecisionCardData {
   const now = input.now ?? new Date();
   const { text: routeText, chosen } = evalRutePilihan(input);
   const penyesuaian = evalPenyesuaian(input, chosen);
+
+  // --- Target zoom per poin (semua deterministik, dari data live) ---
+  const shelterTarget = chosen
+    ? (input.shelters.find((s) => s.id === chosen.targetShelterId)?.coords ?? null)
+    : null;
+  const routeMid: LngLat | null =
+    chosen && chosen.lineCoords.length >= 2
+      ? chosen.lineCoords[Math.floor(chosen.lineCoords.length / 2)]
+      : null;
+  // Poin 4: segmen terblokir → alur lahar terdekat → sektor abu → puncak.
+  const blockedMid = input.blockedSegments[0] && input.roadGraph
+    ? edgeMidpoint(input.roadGraph, input.blockedSegments[0])
+    : null;
+  const onLahar = nearestOnLahar(input.userLocation, input);
+  const ashLayer = input.hazardLayers.find((l) => l.type === 'abu' && l.active && l.geometry);
+  const ashCentroid = ashLayer
+    ? (turf.centroid(ashLayer.geometry as unknown as Feature).geometry.coordinates as LngLat)
+    : null;
+
+  const pointTargets: NonNullable<DecisionCardData['pointTargets']> = [
+    { center: input.userLocation, zoom: 13.5, label: 'Posisi Anda' },
+    routeMid ? { center: routeMid, zoom: 13, label: `Rute ke ${chosen?.targetName ?? 'tujuan'}` } : null,
+    shelterTarget ? { center: shelterTarget, zoom: 14, label: chosen?.targetName ?? 'Titik kumpul' } : null,
+    blockedMid
+      ? { center: blockedMid, zoom: 14.5, label: `Segmen ${segmentDisplayName(input.blockedSegments[0])} terblokir` }
+      : onLahar
+        ? { center: onLahar, zoom: 13, label: 'Alur lahar terdekat' }
+        : ashCentroid
+          ? { center: ashCentroid, zoom: 12, label: 'Sektor abu' }
+          : { center: [112.953, -7.942], zoom: 10.5, label: 'Puncak gunung' },
+  ];
 
   return {
     title: 'PANDUAN TERVERIFIKASI',
@@ -269,6 +336,7 @@ export function buildDecisionCard(input: DecisionCardInput): DecisionCardData {
       `Wajib Dihindari: ${evalWajibDihindari(input, now)}`,
     ],
     pointLabels: ['Status Lokasi', 'Rute Pilihan', penyesuaian.label, 'Wajib Dihindari'],
+    pointTargets,
     aiSource: 'deterministik',
   };
 }

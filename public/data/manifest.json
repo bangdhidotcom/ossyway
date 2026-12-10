@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T12:22:18Z",
+  "generated_at": "2026-12-10T09:25:24Z",
   "updated_at": "2026-12-08T10:00:00Z",
   "reference": {
     "name": "Gunung Studi Kasus",
@@ -10,7 +10,7 @@
   },
   "coordinate_precision_decimals": 5,
   "size_limit_kb": 350,
-  "total_kb": 13.8,
+  "total_kb": 14.2,
   "files": [
     {
       "name": "volcano.geojson",
@@ -46,9 +46,9 @@
     },
     {
       "name": "roads.geojson",
-      "bytes": 5563,
-      "kb": 5.4,
-      "checksum": "sha256:1eafb18659eda723875eefad6a8b3ea6822d23dd1f9831b258bddc34e89aeb8c",
+      "bytes": 5956,
+      "kb": 5.8,
+      "checksum": "sha256:b29741af80aadf58254ce70e7fb3f98d0cc69833dc3e2076bd31d472d79dde0f",
       "updated_at": "2026-12-08T06:00:00Z",
       "source": "OpenStreetMap Road Graph (versi mingguan, sintetis)"
     },
@@ -74,7 +74,7 @@
     "krb.geojson": 1.7,
     "lahar_corridors.geojson": 1.0,
     "ash_sector.geojson": 0.6,
-    "roads.geojson": 5.4,
+    "roads.geojson": 5.8,
     "shelters.geojson": 1.4,
     "hazard_layers.json": 2.7
   },
@@ -83,7 +83,7 @@
     "krb.geojson": "sha256:82a56d45eef55e8ace062cf16b97ce8fe9cb8afa2a463a900bcfc30034f0982f",
     "lahar_corridors.geojson": "sha256:c0314368fe56eb79b8f98d1391d276f665b290ff872958d44e4119e4e3f915a4",
     "ash_sector.geojson": "sha256:3ac2e680c69c028b603f20dfb4fde5bd478117b34c04a94551c7639cd407a78a",
-    "roads.geojson": "sha256:1eafb18659eda723875eefad6a8b3ea6822d23dd1f9831b258bddc34e89aeb8c",
+    "roads.geojson": "sha256:b29741af80aadf58254ce70e7fb3f98d0cc69833dc3e2076bd31d472d79dde0f",
     "shelters.geojson": "sha256:abd907c9f336fd3abbf7ce26ca027ccc95c98ce04e0b81a0071bbe2f2fab8399",
     "hazard_layers.json": "sha256:e4cfa00dbc7977bc612cba8cdf5ebd410dca743429be8a602e87ba9b4e66b0be"
   },

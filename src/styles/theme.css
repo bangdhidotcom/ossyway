@@ -2,6 +2,13 @@
 @tailwind components;
 @tailwind utilities;
 
+/* [hidden] WAJIB menang atas utility display (flex/grid) — tanpa ini
+   tabpanel dengan className "flex" tetap tampil walau atribut hidden ada
+   (temuan 10 Des: ketiga tab ringkasan tumpang tindih → "isinya sama"). */
+[hidden] {
+  display: none !important;
+}
+
 /* ============================================================
    OSSYWAY DESIGN SYSTEM — blueprint §4.1 & §4.2
    10 token warna PERSIS (jangan diubah, §D/R11). Dark theme
@@ -118,4 +125,18 @@
     @apply rounded-panel border border-line bg-surface;
     box-shadow: var(--shadow-dark);
   }
+}
+
+/* ============ LoadingMark (permintaan 10 Des) � bar berjalan ============ */
+@keyframes ossyway-scan {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(320%); }
+}
+
+.ossyway-scan {
+  animation: ossyway-scan 1.1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ossyway-scan { animation-duration: 2.4s; }
 }

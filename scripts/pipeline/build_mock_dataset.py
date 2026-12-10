@@ -159,7 +159,16 @@ EDGES: list[tuple[str, str, str, str, bool]] = [
     # ID segmen persis mockup: chip "Jembatan Kali Selatan Tertutup" / blocked_segments
     ("jembatan-kali-selatan", "Jembatan Kali Selatan", "n08", "n09", True),
     ("e09", "Jl. Kampung Selatan", "n09", "n10", False),
+    # Jalur NON-KONVENSIONAL (permintaan 10 Des): setapak — dipakai A* fase-2
+    # HANYA bila jalan resmi ('jalan') tak terjangkau (difilter fase-1, jadi
+    # angka mockup R1/R2/R3 tidak berubah).
+    ("setapak-bukit-barat", "Setapak Bukit Barat", "n08", "n07", False),
 ]
+
+# Props tambahan per edge (bukan bagian tuple inti): klasifikasi jalan + medan.
+EDGE_EXTRA: dict[str, dict[str, str]] = {
+    "setapak-bukit-barat": {"road_class": "jalur", "terrain_risk": "curam"},
+}
 
 # Rute A* yang di-assert (edge ids berurutan dari n01):
 ROUTE_CHECKS: list[tuple[str, list[str], float, int]] = [
@@ -371,6 +380,7 @@ def build_roads_geojson() -> dict:
             "properties": {
                 "id": eid, "name": name, "from": src, "to": dst,
                 "isBridge": is_bridge, "lengthM": length_m, "kind": "edge",
+                **EDGE_EXTRA.get(eid, {}),
                 "data_source": SOURCE_ROADS, "updated_at": ROADS_UPDATED_AT,
             },
         })

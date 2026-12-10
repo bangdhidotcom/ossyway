@@ -14,16 +14,22 @@ export default function AppShell() {
   const { pathname } = useLocation()
 
   useEffect(() => {
+    // Scroll container = <main> (viewport tetap, AppShell h-dvh) — fallback
+    // ke window bila main tidak ditemukan.
+    document.querySelector('main')?.scrollTo(0, 0)
     window.scrollTo(0, 0)
   }, [pathname])
 
   return (
-    <div className="flex min-h-dvh flex-col bg-obsidian text-ink">
+    // h-dvh + overflow-hidden: viewport TETAP (header/bottom bar tidak ikut
+    // scroll) → halaman Peta (Home) pas layar di segala ukuran (permintaan
+    // 10 Des); konten yang lebih tinggi (mis. tabel Data) scroll di dalam main.
+    <div className="flex h-dvh flex-col overflow-hidden bg-obsidian text-ink">
       <Header />
       <FallbackBanner />
       {/* px-4 lg:px-6: gutter horizontal seragam (konten tidak menempel ke
           tepi layar); Header/StatusBar memakai gutter yang sama → sejajar. */}
-      <main className="mx-auto flex w-full max-w-page flex-1 flex-col px-4 lg:px-6">
+      <main className="mx-auto flex w-full max-w-page flex-1 flex-col overflow-y-auto px-4 lg:px-6">
         <Outlet />
       </main>
       <StatusBar />

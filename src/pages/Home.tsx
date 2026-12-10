@@ -22,10 +22,17 @@ import { krbLevelForPoint, type RouteOptionDetailed } from '../lib/routing'
  */
 function shelterNote(o: RouteOptionDetailed, capacity: number): string {
   // Urutan per §3.1: prioritas bahaya dulu, lalu kapasitas (mockup R2),
-  // selebihnya "Bebas sungai lahar" (mockup R1).
-  if (o.crosses_river) return 'Melewati alur lahar — hindari'
-  if (o.inAshSector) return 'Terpapar abu saat ini'
-  return capacity >= 500 ? 'Kapasitas besar' : 'Bebas sungai lahar'
+  // selebihnya "Bebas sungai lahar" (mockup R1). Rute fase-2 (jalur
+  // non-konvensional, permintaan 10 Des) DITAMBAHKAN sebagai suffix agar
+  // tetap terlihat walau sudah ada catatan bahaya lain.
+  const base = o.crosses_river
+    ? 'Melewati alur lahar — hindari'
+    : o.inAshSector
+      ? 'Terpapar abu saat ini'
+      : capacity >= 500
+        ? 'Kapasitas besar'
+        : 'Bebas sungai lahar'
+  return o.offRoad ? `${base} · jalur non-konvensional (medan curam)` : base
 }
 
 export default function Home() {
@@ -81,7 +88,7 @@ export default function Home() {
 
       {/* Panel samping: desktop 400px SEJAJAR tinggi peta (stretch + tab di
           dalam kotak → tanpa scroll, permintaan 10 Des); mobile di bawah peta */}
-      <aside className="flex w-full min-h-0 flex-col border-t border-line bg-obsidian p-4 lg:sticky lg:top-14 lg:w-[400px] lg:shrink-0 lg:overflow-y-auto lg:border-l lg:border-t-0">
+      <aside className="flex w-full min-h-0 flex-col border-t border-line bg-obsidian p-4 lg:w-[400px] lg:shrink-0 lg:overflow-y-auto lg:border-l lg:border-t-0">
         <Panel
           title="RINGKASAN LOKASI ANDA"
           actions={

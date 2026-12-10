@@ -179,16 +179,16 @@ export const SYNTHETIC_SHELTERS: Shelter[] = [
 // ---------------------------------------------------------------------------
 export const SYNTHETIC_ROAD_GRAPH: RoadGraph = {
   nodes: [
-    { id: 'n01', lng: 112.953, lat: -8.01749 },
-    { id: 'n02', lng: 112.972, lat: -8.01749 },
-    { id: 'n03', lng: 112.9911, lat: -8.01749 },
-    { id: 'n04', lng: 112.9911, lat: -8.01297 },
-    { id: 'n05', lng: 113.0077, lat: -7.9972 },
-    { id: 'n06', lng: 112.939, lat: -8.01749 },
-    { id: 'n07', lng: 112.926, lat: -8.011 },
-    { id: 'n08', lng: 112.953, lat: -8.03359 },
-    { id: 'n09', lng: 112.945, lat: -8.03359 },
-    { id: 'n10', lng: 112.939, lat: -8.03871 },
+    { id: 'n01', lng: 112.953, lat: -8.01749, name: 'Posko Desa' },
+    { id: 'n02', lng: 112.972, lat: -8.01749, name: 'Perempatan Timur' },
+    { id: 'n03', lng: 112.9911, lat: -8.01749, name: 'Balai Desa Aman A' },
+    { id: 'n04', lng: 112.9911, lat: -8.01297, name: 'Persimpangan GOR' },
+    { id: 'n05', lng: 113.0077, lat: -7.9972, name: 'GOR Kecamatan Timur' },
+    { id: 'n06', lng: 112.939, lat: -8.01749, name: 'Persimpangan Barat' },
+    { id: 'n07', lng: 112.926, lat: -8.011, name: 'Lapangan Desa Barat' },
+    { id: 'n08', lng: 112.953, lat: -8.03359, name: 'Menara Selatan' },
+    { id: 'n09', lng: 112.945, lat: -8.03359, name: 'Simpang Kali Selatan' },
+    { id: 'n10', lng: 112.939, lat: -8.03871, name: 'Kampung Selatan' },
   ],
   edges: [
     { id: 'e01', from: 'n01', to: 'n02', name: 'Jl. Raya Timur', isBridge: false, lengthM: 2092 },
@@ -200,6 +200,13 @@ export const SYNTHETIC_ROAD_GRAPH: RoadGraph = {
     { id: 'e07', from: 'n01', to: 'n08', name: 'Jl. Selatan', isBridge: false, lengthM: 1790 },
     { id: 'jembatan-kali-selatan', from: 'n08', to: 'n09', name: 'Jembatan Kali Selatan', isBridge: true, lengthM: 881 },
     { id: 'e09', from: 'n09', to: 'n10', name: 'Jl. Kampung Selatan', isBridge: false, lengthM: 872 },
+    // Jalur NON-KONVENSIONAL (permintaan 10 Des): setapak — hanya dipakai
+    // A* fase-2 saat jalan resmi ('jalan') tak terjangkau; medan curam
+    // (penalti ×2.5). Difilter fase-1 → angka mockup R1/R2/R3 tak berubah.
+    {
+      id: 'setapak-bukit-barat', from: 'n08', to: 'n07', name: 'Setapak Bukit Barat',
+      isBridge: false, lengthM: 3892, road_class: 'jalur', terrain_risk: 'curam',
+    },
   ],
 };
 

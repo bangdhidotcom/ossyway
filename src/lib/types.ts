@@ -92,6 +92,8 @@ export interface GraphNode {
   id: string;
   lng: number;
   lat: number;
+  /** Nama simpul dari dataset ("Perempatan Timur") — untuk tooltip peta. */
+  name?: string;
 }
 export interface GraphEdge {
   id: string;
@@ -100,6 +102,14 @@ export interface GraphEdge {
   name: string;
   isBridge: boolean;
   lengthM: number;
+  /** Klasifikasi jalan (permintaan 10 Des — prioritas jalan manusia):
+   *  'jalan' = jalan/terbangun untuk manusia (default); 'jalur' = non-konvensional
+   *  (setapak/medan) — hanya dipakai A* fase-2 bila fase-1 'jalan' tak terjangkau. */
+  road_class?: 'jalan' | 'jalur';
+  /** Risiko medan per segmen: normal (default) | curam | jurang (penalti bobot A*). */
+  terrain_risk?: 'normal' | 'curam' | 'jurang';
+  /** Geometri asli edge (bila ada >2 titik — peta & rute mengikuti lekuk jalan). */
+  coords?: [number, number][];
 }
 export interface RoadGraph {
   nodes: GraphNode[];
@@ -174,7 +184,16 @@ export interface DecisionCardData {
   points: [string, string, string, string]; // [Status Lokasi, Rute Pilihan, Penyesuaian, Wajib Dihindari]
   /** Label eksplisit per poin (diisi buildDecisionCard) — UI tidak menebak dari string (QA V1). */
   pointLabels?: [string, string, string, string];
+  /** Target zoom peta per poin (index sejajar `points`) — tombol "Lihat di peta" (permintaan 10 Des). */
+  pointTargets?: [MapFocus | null, MapFocus | null, MapFocus | null, MapFocus | null];
   aiSource: 'gemini' | 'groq' | 'deterministik' | 'fallback';
+}
+
+/** Target fokus peta (flyTo) — dipakai tombol per poin DecisionCard & param `?focus=`. */
+export interface MapFocus {
+  center: [number, number]; // [lng, lat]
+  zoom: number;
+  label?: string;
 }
 
 export interface TelemetryLog {

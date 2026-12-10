@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import * as turf from '@turf/turf'
@@ -6,6 +7,7 @@ import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geo
 import { useHazardStore } from '../../state/hazardStore'
 import type { HazardType } from '../../lib/types'
 import { REPORT_TYPE_LABEL } from './layers'
+import LoadingMark from '../common/LoadingMark'
 import { cn } from '../common/cn'
 
 /**
@@ -112,6 +114,7 @@ export default function HazardMap({ className, center = VOLCANO_CENTER, zoom = V
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const popupRef = useRef<maplibregl.Popup | null>(null)
+  const hoverPopupRef = useRef<maplibregl.Popup | null>(null)
   const storeRef = useRef(store)
   storeRef.current = store // handler peta selalu baca state terbaru
   const [ready, setReady] = useState(false)
@@ -151,13 +154,28 @@ export default function HazardMap({ className, center = VOLCANO_CENTER, zoom = V
             id: e.id,
             name: e.name,
             isBridge: e.isBridge,
+            road_class: e.road_class ?? 'jalan',
             blocked: store.blockedSegments.includes(e.id),
           },
-          geometry: { type: 'LineString', coordinates: [from, to] },
+          geometry: { type: 'LineString', coordinates: e.coords && e.coords.length >= 2 ? e.coords : [from, to] },
         }
       }),
     }
   }, [store.roadGraph, store.blockedSegments])
+
+  // Simpul jaringan (node) — untuk hover identifikasi "simpul/persimpangan"
+  // (permintaan 10 Des: kursor ke titik/node → keterangan).
+  const nodesFc = useMemo<FeatureCollection<Point>>(
+    () => ({
+      type: 'FeatureCollection',
+      features: store.roadGraph.nodes.map((n) => ({
+        type: 'Feature',
+        properties: { id: n.id, name: n.name ?? n.id },
+        geometry: { type: 'Point', coordinates: [n.lng, n.lat] },
+      })),
+    }),
+    [store.roadGraph],
+  )
 
   const routesFc = useMemo<FeatureCollection<LineString>>(() => {
     const primaryTarget = store.selectedShelterId
@@ -253,6 +271,7 @@ export default function HazardMap({ className, center = VOLCANO_CENTER, zoom = V
       map.addSource('ash', { type: 'geojson', data: EMPTY_FC })
       map.addSource('lahar', { type: 'geojson', data: EMPTY_FC })
       map.addSource('roads', { type: 'geojson', data: EMPTY_FC })
+      map.addSource('nodes', { type: 'geojson', data: EMPTY_FC })
       map.addSource('routes', { type: 'geojson', data: EMPTY_FC })
       map.addSource('shelters', { type: 'geojson', data: EMPTY_FC })
       map.addSource('user', { type: 'geojson', data: EMPTY_FC })
@@ -314,6 +333,18 @@ export default function HazardMap({ className, center = VOLCANO_CENTER, zoom = V
         id: 'road-blocked', type: 'line', source: 'roads',
         filter: ['==', ['get', 'blocked'], true],
         paint: { 'line-color': C.critical, 'line-width': 4, 'line-dasharray': [6, 4] },
+      })
+
+      // Simpul jaringan (persimpangan/node) — titik kecil di atas jalan agar
+      // kursor dapat mengidentifikasinya (permintaan 10 Des).
+      map.addLayer({
+        id: 'node-dot', type: 'circle', source: 'nodes',
+        paint: {
+          'circle-radius': 4.5,
+          'circle-color': C.sky,
+          'circle-stroke-width': 1.5,
+          'circle-stroke-color': C.obsidian,
+        },
       })
 
       // Rute aman: utama biru solid (§4.1 jalur evakuasi terverifikasi),
@@ -414,11 +445,112 @@ export default function HazardMap({ className, center = VOLCANO_CENTER, zoom = V
         if (!s.markingActive) s.setUserLocation([e.lngLat.lng, e.lngLat.lat])
       })
 
+      // ---- Hover identifikasi fitur (permintaan 10 Des): kursor ke titik /
+      // simpul / edge / garis → keterangan apa fitur itu. Satu popup yang
+      // di-update hanya bila fitur berganti (hemat re-render). ----
+      const HOVER_LAYERS = ['node-dot', 'road-line', 'road-blocked', 'shelter-circle', 'report-dot', 'route-primary', 'route-other', 'user-dot']
+      let hoverKey = ''
+      // Prioritas identifikasi: titik (node/shelter/laporan/user) > jalan/edge >
+      // rute — rute menumpuk di atas jalan, tapi yang dicari user saat kursor
+      // ke simpul/edge adalah IDENTITAS fitur itu (permintaan 10 Des).
+      const PICK_ORDER = ['node-dot', 'shelter-circle', 'report-dot', 'user-dot', 'road-blocked', 'road-line']
+      const describe = (f: maplibregl.MapGeoJSONFeature, routeNote: string): string => {
+        const p = (f.properties ?? {}) as Record<string, unknown>
+        const id = String(p.id ?? '')
+        let html: string
+        switch (f.layer.id) {
+          case 'node-dot':
+            html = `<strong>Simpul jaringan</strong><br>${escapeHtml(String(p.name ?? id))}`
+            break
+          case 'road-line':
+          case 'road-blocked': {
+            const cls = p.road_class === 'jalur'
+              ? 'Jalur non-konvensional · medan curam'
+              : 'Jalan resmi (terlihat di peta)'
+            const blocked = p.blocked === true ? '<br><span style="color:#EF4444">TERBLOKIR</span>' : ''
+            html = `<strong>Edge jalan</strong><br>${escapeHtml(String(p.name ?? id))}<br><span style="color:${C.muted}">${cls}</span>${blocked}`
+            break
+          }
+          case 'shelter-circle':
+            html = `<strong>Titik kumpul (shelter)</strong><br>${escapeHtml(String(p.name ?? id))} · ${escapeHtml(String(p.status ?? ''))}`
+            break
+          case 'report-dot':
+            html = `<strong>Laporan warga</strong><br>${escapeHtml(String(p.label ?? id))}`
+            break
+          case 'route-primary':
+          case 'route-other':
+            html = `<strong>${f.layer.id === 'route-primary' ? 'Garis rute pilihan' : 'Garis rute alternatif'}</strong><br>Menuju ${escapeHtml(String(p.target ?? id))}`
+            break
+          case 'user-dot':
+            html = '<strong>Titik posisi Anda</strong>'
+            break
+          default:
+            html = escapeHtml(String(p.name ?? id))
+        }
+        return routeNote ? `${html}<br><span style="color:${C.muted}">${routeNote}</span>` : html
+      }
+
+      map.on('mousemove', (e) => {
+        const layers = HOVER_LAYERS.filter((l) => map.getLayer(l))
+        if (layers.length === 0) return
+        const box: [[number, number], [number, number]] = [
+          [e.point.x - 7, e.point.y - 7],
+          [e.point.x + 7, e.point.y + 7],
+        ]
+        const hits = map.queryRenderedFeatures(box, { layers })
+        const hit =
+          hits.find((h) => PICK_ORDER.slice(0, 4).includes(h.layer.id)) ??
+          hits.find((h) => PICK_ORDER.includes(h.layer.id)) ??
+          hits[0]
+        if (!hit) {
+          if (hoverKey) {
+            hoverKey = ''
+            hoverPopupRef.current?.remove()
+            hoverPopupRef.current = null
+          }
+          return
+        }
+        const key = `${hit.layer.id}:${String(hit.properties?.id ?? '')}`
+        if (key === hoverKey) return
+        hoverKey = key
+        // Jalan yang dilalui rute → sertakan info rute agar tetap terbaca.
+        let routeNote = ''
+        if (hit.layer.id === 'road-line' || hit.layer.id === 'road-blocked') {
+          const rt = hits.find((h) => h.layer.id === 'route-primary' || h.layer.id === 'route-other')
+          if (rt) {
+            routeNote = `${rt.layer.id === 'route-primary' ? 'Dilewati rute pilihan' : 'Dilewati rute alternatif'} → ${String(rt.properties?.target ?? '')}`
+          }
+        }
+        hoverPopupRef.current?.remove()
+        hoverPopupRef.current = new maplibregl.Popup({
+          closeButton: false,
+          closeOnClick: false,
+          offset: 14,
+          maxWidth: '240px',
+        })
+          .setLngLat(e.lngLat)
+          .setHTML(`<div style="font:12px/1.5 ui-monospace,monospace;color:${C.ink};background:${C.surface};padding:4px 8px;border:1px solid ${C.border};border-radius:6px">${describe(hit, routeNote)}</div>`)
+          .addTo(map)
+      })
+      map.on('mouseleave', () => {
+        hoverKey = ''
+        hoverPopupRef.current?.remove()
+        hoverPopupRef.current = null
+      })
+      // Cadangan DOM: keluar dari widget peta (menuju header/sidebar) → hapus
+      // tooltip agar tidak mengambang di luar kanvas.
+      containerRef.current?.addEventListener('mouseleave', () => {
+        hoverKey = ''
+        hoverPopupRef.current?.remove()
+        hoverPopupRef.current = null
+      })
+
       setReady(true)
     })
 
     return () => {
       popupRef.current?.remove()
+      hoverPopupRef.current?.remove()
       map.remove()
       mapRef.current = null
       setReady(false)
@@ -439,11 +571,12 @@ export default function HazardMap({ className, center = VOLCANO_CENTER, zoom = V
     set('ash', ashFc)
     set('lahar', laharFc)
     set('roads', roadsFc)
+    set('nodes', nodesFc)
     set('routes', routesFc)
     set('shelters', sheltersFc)
     set('user', userFc)
     set('reports', reportsFc)
-  }, [ready, krbFc, ashFc, laharFc, roadsFc, routesFc, sheltersFc, userFc, reportsFc])
+  }, [ready, krbFc, ashFc, laharFc, roadsFc, nodesFc, routesFc, sheltersFc, userFc, reportsFc])
 
   // --- Visibilitas grup layer = toggle legenda (§3.1 `activeLayers`) -------
   const LAYER_GROUPS: Record<string, string[]> = {
@@ -470,12 +603,36 @@ export default function HazardMap({ className, center = VOLCANO_CENTER, zoom = V
     map.getCanvas().style.cursor = store.markingActive ? 'crosshair' : ''
   }, [ready, store.markingActive])
 
+  // --- Fokus zoom dari tombol "Lihat di peta" DecisionCard (permintaan 10 Des)
+  // URL `/?focus=lng,lat,zoom&label=...` → flyTo + tooltip nama fitur,
+  // lalu param dibersihkan (replace) agar tidak terbang ulang saat re-render.
+  const [searchParams, setSearchParams] = useSearchParams()
+  useEffect(() => {
+    const map = mapRef.current
+    const focus = searchParams.get('focus')
+    if (!ready || !map || !focus) return
+    const parts = focus.split(',').map(Number)
+    if (parts.length < 3 || !parts.every(Number.isFinite)) return
+    const [lng, lat, z] = parts as [number, number, number]
+    map.flyTo({ center: [lng, lat], zoom: z, speed: 1.6, curve: 1.4 })
+    const label = searchParams.get('label')
+    popupRef.current?.remove()
+    popupRef.current = new maplibregl.Popup({ closeButton: true, offset: 16, maxWidth: '240px' })
+      .setLngLat([lng, lat])
+      .setHTML(
+        `<div style="font:12px/1.5 ui-monospace,monospace;color:${C.ink};background:${C.surface};padding:4px 8px;border:1px solid ${C.border};border-radius:6px">` +
+          `<strong>${escapeHtml(label ?? 'Titik fokus')}</strong></div>`,
+      )
+      .addTo(map)
+    setSearchParams({}, { replace: true })
+  }, [ready, searchParams, setSearchParams])
+
   return (
     <div className={cn('relative overflow-hidden rounded-card border border-line bg-obsidian', className)}>
       <div ref={containerRef} className="h-full w-full" aria-label="Peta koridor evakuasi" />
       {!ready && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-obsidian">
-          <p className="font-mono text-caption text-muted">Memuat lapisan…</p>
+          <LoadingMark size="md" label="Memuat lapisan peta…" />
         </div>
       )}
       {ready && store.markingActive && (

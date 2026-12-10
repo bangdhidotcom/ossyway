@@ -61,6 +61,8 @@ export interface RouteOptionDetailed extends RouteOption {
   lowVisibility: boolean;
   /** Rute melewati segmen hasil snap laporan warga `unverified` (§D11). */
   inUnverifiedReportSegment: boolean;
+  /** Rute memakai jalur non-konvensional (fase-2: jalan resmi tak terjangkau) — permintaan 10 Des. */
+  offRoad: boolean;
 }
 
 export interface SnappedReport {
@@ -108,13 +110,21 @@ export function buildRoadGraph(fc: FeatureCollection): RoadGraph {
     const p = (f.properties ?? {}) as Record<string, unknown>;
     if (p.kind === 'node' && f.geometry?.type === 'Point') {
       const [lng, lat] = f.geometry.coordinates;
-      nodes.push({ id: String(p.id), lng, lat });
+      nodes.push({
+        id: String(p.id),
+        lng,
+        lat,
+        ...(typeof p.name === 'string' ? { name: p.name } : {}),
+      });
     } else if (p.kind === 'edge' && f.geometry?.type === 'LineString') {
-      const coords = f.geometry.coordinates;
+      const coords = f.geometry.coordinates as [number, number][];
       const lengthM =
         typeof p.lengthM === 'number'
           ? p.lengthM
           : Math.round(turf.length(turf.lineString(coords), { units: 'kilometers' }) * 1000);
+      const roadClass = p.road_class === 'jalur' ? 'jalur' : 'jalan';
+      const terrainRisk =
+        p.terrain_risk === 'curam' || p.terrain_risk === 'jurang' ? p.terrain_risk : 'normal';
       edges.push({
         id: String(p.id),
         from: String(p.from),
@@ -122,6 +132,10 @@ export function buildRoadGraph(fc: FeatureCollection): RoadGraph {
         name: typeof p.name === 'string' ? p.name : String(p.id),
         isBridge: Boolean(p.isBridge),
         lengthM,
+        road_class: roadClass,
+        terrain_risk: terrainRisk,
+        // Geometri asli disimpan bila >2 titik (2 titik = cukup dari/to).
+        ...(coords.length > 2 ? { coords } : {}),
       });
     }
   }
@@ -233,16 +247,27 @@ export interface AStarPath {
   distanceM: number;
 }
 
+export interface AStarOptions {
+  /** Filter edge: hanya edge yang lolos dipakai (mis. fase-1 = road_class 'jalan'). */
+  edgeFilter?: (edge: GraphEdge) => boolean;
+  /** Fungsi biaya per edge (default `edge.lengthM`) — penalti medan (§5.3 + permintaan 10 Des). */
+  edgeCost?: (edge: GraphEdge) => number;
+}
+
 /**
- * A* deterministik (§5.3): bobot = edge.lengthM, heuristik = jarak Haversine
- * (turf.distance) ke node tujuan. Graph kecil → open-list scan linear;
- * tie-break leksikografis id node agar hasil stabil.
+ * A* deterministik (§5.3): bobot = edge.lengthM (atau `edgeCost`), heuristik =
+ * jarak Haversine (turf.distance) ke node tujuan. Graph kecil → open-list scan
+ * linear; tie-break leksikografis id node agar hasil stabil.
+ * `opts.edgeFilter` memungkinkan pemisahan fase jalan-manusia vs jalur
+ * non-konvensional (permintaan 10 Des: jalan dulu, non-konvensional hanya
+ * bila jalan resmi tak terjangkau).
  */
 export function aStar(
   roadGraph: RoadGraph,
   startId: string,
   goalId: string,
   blocked: ReadonlySet<string>,
+  opts?: AStarOptions,
 ): AStarPath | null {
   if (startId === goalId) return { nodes: [startId], edges: [], distanceM: 0 };
   const nodeById = new Map(roadGraph.nodes.map((n) => [n.id, n]));
@@ -252,6 +277,7 @@ export function aStar(
   const adj = new Map<string, Array<{ edge: GraphEdge; other: string }>>();
   for (const e of roadGraph.edges) {
     if (blocked.has(e.id)) continue; // hard-block: edge dibuang dari graph (§5.3)
+    if (opts?.edgeFilter && !opts.edgeFilter(e)) continue; // fase: hanya kelas tertentu
     adj.set(e.from, [...(adj.get(e.from) ?? []), { edge: e, other: e.to }]);
     adj.set(e.to, [...(adj.get(e.to) ?? []), { edge: e, other: e.from }]);
   }
@@ -280,7 +306,8 @@ export function aStar(
     closed.add(cur);
     for (const { edge, other } of adj.get(cur) ?? []) {
       if (closed.has(other)) continue;
-      const cand = gScore.get(cur)! + edge.lengthM;
+      const cost = opts?.edgeCost ? opts.edgeCost(edge) : edge.lengthM;
+      const cand = gScore.get(cur)! + cost;
       if (cand < (gScore.get(other) ?? Number.POSITIVE_INFINITY)) {
         gScore.set(other, cand);
         cameFrom.set(other, { edge, from: cur });
@@ -534,7 +561,29 @@ export function computeRouteOptions(params: ComputeRoutesParams): RouteOptionDet
     const goal = snapPointToGraph(s.coords, roadGraph);
     if (!goal) continue;
 
-    const path = aStar(roadGraph, start.node.id, goal.node.id, hardSet);
+    // FASE 1 — JALAN MANUSIA: hanya edge road_class 'jalan' (jalan resmi yang
+    // terlihat di peta), dengan penalti medan (curam ×2.5, jurang ×8) —
+    // permintaan 10 Des: selamatkan dari gunung, jangan arahkan ke jurang.
+    const isHumanRoad = (e: GraphEdge) => (e.road_class ?? 'jalan') === 'jalan';
+    const terrainCost = (e: GraphEdge) =>
+      e.terrain_risk === 'jurang' ? e.lengthM * 8 : e.terrain_risk === 'curam' ? e.lengthM * 2.5 : e.lengthM;
+    let path = aStar(roadGraph, start.node.id, goal.node.id, hardSet, {
+      edgeFilter: isHumanRoad,
+      edgeCost: terrainCost,
+    });
+    let offRoad = false;
+    if (!path) {
+      // FASE 2 — JALUR NON-KONVENSIONAL: hanya bila jalan resmi tak terjangkau.
+      // Medan tetap disaring ketat (penalti terrainCost) — bukan jalan pintas.
+      const loose = aStar(roadGraph, start.node.id, goal.node.id, hardSet, { edgeCost: terrainCost });
+      if (loose) {
+        path = loose;
+        offRoad = loose.edges.some((id) => {
+          const e = roadGraph.edges.find((x) => x.id === id);
+          return !!e && (e.road_class ?? 'jalan') !== 'jalan';
+        });
+      }
+    }
     if (!path) {
       options.push({
         id: '',
@@ -553,12 +602,17 @@ export function computeRouteOptions(params: ComputeRoutesParams): RouteOptionDet
         detouredByBlock: false,
         lowVisibility: false,
         inUnverifiedReportSegment: false,
+        offRoad: false,
       });
       continue;
     }
 
     // Detour akibat hard-block: bandingkan dengan A* tanpa blok (§5.3 blockedDetour).
-    const freePath = hardSet.size > 0 ? aStar(roadGraph, start.node.id, goal.node.id, new Set()) : null;
+    // Filter/biaya SAMA dengan fase-1 agar pembanding adil (setapak tidak
+    // ikut memperpendeks hasil pembanding → false positive detour).
+    const freePath = hardSet.size > 0
+      ? aStar(roadGraph, start.node.id, goal.node.id, new Set(), { edgeFilter: isHumanRoad, edgeCost: terrainCost })
+      : null;
     const detouredByBlock = !!freePath && freePath.distanceM < path.distanceM - 1;
 
     // Rute jadi LineString untuk deteksi potong lahar / tembus sektor abu.
@@ -606,6 +660,7 @@ export function computeRouteOptions(params: ComputeRoutesParams): RouteOptionDet
       detouredByBlock,
       lowVisibility,
       inUnverifiedReportSegment,
+      offRoad,
     });
   }
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { cn } from '../common/cn'
+import LoadingMark from '../common/LoadingMark'
 import ChatProbe from './ChatProbe'
 import type { ProbeAnswers, ProbeSpec } from '../../lib/probe'
 
@@ -89,12 +90,10 @@ export default function ChatThread({
             aria-label="Asisten sedang mengetik"
             className="self-start rounded-card border border-signal/40 bg-signal/10 px-3 py-2"
           >
-            <span className="inline-flex gap-1" aria-hidden>
-              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-sky [animation-delay:0ms]" />
-              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-sky [animation-delay:150ms]" />
-              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-sky [animation-delay:300ms]" />
-            </span>
-            <span className="sr-only">Asisten sedang mengetik…</span>
+            {/* Indikator bermerek (permintaan 10 Des): logo OSSYWAY + bar +
+                label spesifik proses — LLM nyata 18–24 dtk, user perlu tahu
+                sedang menunggu apa. */}
+            <LoadingMark size="sm" label="AI menyusun jawaban… (±20 dtk)" />
           </div>
         )}
         <div ref={endRef} />
