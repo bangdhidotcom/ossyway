@@ -18,8 +18,7 @@ Keputusan desain:
   - Radius <= 16.5 km dari puncak (-7.942, 112.953) — sisa bbox dibuang.
 
 Output:
-    public/data/road_graph.json          (arsip/pipeline)
-    src/lib/generated/roadGraph.ts       (AUTO-GENERATED — jangan edit manual)
+    public/data/road_graph.json    (satu-satunya sumber — di-fetch main.tsx)
 
 Pemakaian: python scripts/pipeline/build_live_graph.py
 """
@@ -35,7 +34,6 @@ from collections import defaultdict
 HERE = pathlib.Path(__file__).resolve().parent
 RAW = HERE / "osm_roads_raw.json"
 OUT_JSON = HERE.parents[1] / "public" / "data" / "road_graph.json"
-OUT_TS = HERE.parents[1] / "src" / "lib" / "generated" / "roadGraph.ts"
 
 PEAK = (-7.942, 112.953)  # lat, lon — puncak studi kasus (blueprint §D8)
 RADIUS_M = 16_500
@@ -260,23 +258,11 @@ def main() -> None:
         json.dumps(graph, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
-    OUT_TS.parent.mkdir(parents=True, exist_ok=True)
-    ts = (
-        "// AUTO-GENERATED oleh scripts/pipeline/build_live_graph.py — JANGAN edit manual.\n"
-        "// Sumber: OpenStreetMap contributors (ODbL) via Overpass API, area puncak\n"
-        "// -7.942/112.953 radius 16.5 km, dibangun 10 Des 2026.\n"
-        "import type { RoadGraph } from '../types'\n\n"
-        "export const ROAD_GRAPH: RoadGraph = "
-        + json.dumps(graph, ensure_ascii=False, separators=(",", ":"))
-        + "\n"
-    )
-    OUT_TS.write_text(ts, encoding="utf-8", newline="\n")
 
     print(f"nodes       : {len(nodes)}")
     print(f"edges       : {len(edges)} (jalan={n_jalan}, jalur={n_jalur}, bridge={n_bridge})")
     print(f"total panjang: {total_km:,.1f} km")
     print(f"road_graph.json: {OUT_JSON.stat().st_size / 1024:,.0f} KB")
-    print(f"roadGraph.ts   : {OUT_TS.stat().st_size / 1024:,.0f} KB")
 
 
 if __name__ == "__main__":
