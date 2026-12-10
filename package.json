@@ -13,6 +13,9 @@
     "worker:deploy": "wrangler deploy"
   },
   "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/cli": "^9.1.1",
+    "@capacitor/core": "^9.1.1",
     "@turf/turf": "^7.2.0",
     "lucide-react": "^0.544.0",
     "maplibre-gl": "^5.0.0",

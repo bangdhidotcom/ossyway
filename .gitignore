@@ -40,3 +40,7 @@ scripts/pipeline/osm_roads_raw.json
 
 # State lokal Wrangler (miniflare/KV/D1 — bukan bagian repo)
 .wrangler/
+
+# Signing APK Android (secret — jangan pernah ke-commit)
+ossyway-release.keystore
+.keystore-pass.txt

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">OSSYWAY</string>
+    <string name="title_activity_main">OSSYWAY</string>
+    <string name="package_name">app.ossyway.wayfinder</string>
+    <string name="custom_url_scheme">app.ossyway.wayfinder</string>
+</resources>

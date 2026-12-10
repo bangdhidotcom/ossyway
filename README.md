@@ -1,4 +1,4 @@
-# OSSYWAY — Peta Evakuusi Vulkanik Multi-Ancaman
+# OSSYWAY — Peta Evakuasi Vulkanik Multi-Ancaman
 
 **OSSYWAY** adalah aplikasi web *open-source* dan 100% *serverless* untuk **evakuusi bencana vulkanik multi-ancaman**. Aplikasi ini menerjemahkan data teknis gunung api (status MAGMA/PVMBG, rantai ancaman multi-hazard, citra satelit, topografi, jaringan jalan) dan laporan kondisi nyata langsung dari pengguna menjadi keputusan rute evakuusi aman yang cepat, ringan, dan dapat dipahami warga awam — lewat peta interaktif + asisten AI berbasis konteks nyata.
 
@@ -53,19 +53,9 @@ Untuk detail lengkap, lihat [docs/API_MAGMA_USAGE.md](docs/API_MAGMA_USAGE.md).
 
 ## Teknologi
 
-| Komponen | Versi |
-|----------|-------|
-| React | 18.3.1 |
-| TypeScript | 5.9.0 |
-| Vite | 7.1.0 |
-| Tailwind CSS | 3.4.17 |
-| MapLibre GL | 5.0.0 |
-| @turf/turf | 7.2.0 |
-| lucide-react | 0.544.0 |
-| React Router DOM | 7.9.0 |
-| Cloudflare Pages (Hosting) | — |
-| Cloudflare Workers (API Proxy) | — |
-| GitHub Actions (Pipeline) | — |
+Daftar lengkap dengan versi & lisensi (termasuk Capacitor/Android): **[docs/COMPONENTS.md](docs/COMPONENTS.md)**.
+
+Inti tumpukan: React 18 · TypeScript 5.9 · Vite 7 · Tailwind CSS 3.4 · MapLibre GL 5 · Turf.js 7 · React Router 7 · Cloudflare Pages + Workers + KV · Capacitor 9 (APK) · Pipeline Python stdlib.
 
 ## Instalasi & Penggunaan
 
@@ -76,20 +66,17 @@ Untuk detail lengkap, lihat [docs/API_MAGMA_USAGE.md](docs/API_MAGMA_USAGE.md).
 ### Langkah Instalasi
 
 ```bash
-# 1. Clone repository (ganti dengan URL saat repo dibuat)
-# git clone <tautan-repo>
-
-# 2. Masuk ke direktori proyek
+# 1. Clone repository
+git clone https://github.com/bangdhidotcom/ossyway.git
 cd ossyway
 
-# 3. Install dependencies
+# 2. Install dependencies
 npm install
 
-# 4. Salin file .env.example menjadi .env
+# 3. Salin file .env.example menjadi .env (opsional — semua field bisa dikosongkan)
 cp .env.example .env
-# Isi nilai di .env sesuai petunjuk (kosongkan untuk mode mock/studi kasus)
 
-# 5. Jalankan development server
+# 4. Jalankan development server
 npm run dev
 ```
 
@@ -114,19 +101,43 @@ mengembalikan `aiSource: "deterministik"` — UI identik dengan mode mock.
 ### Build untuk Produksi
 
 ```bash
-# Build
-npm run build
-
-# Preview hasil build secara lokal
-npm run preview
+npm run build     # guard ukuran data + tsc + vite build → dist/
+npm run preview   # preview hasil build secara lokal
 ```
 
-### Mode Mock/Studi Kasus (Tanpa Kredensial)
-Aplikasi berfungsi 100% tanpa kredensial MAGMA atau LLM. Dataset sintetis ("Studi Kasus") siap pakai:
-- Status gunung: Level III SIAGA
-- Hujan hulu: 18.5 mm/jam
-- Koordinat gunung: -7.942°S, 112.953°E
-- Total data GeoJSON: < 350 KB
+Deploy produksi: **`git push` ke `main` → Cloudflare Pages membangun & menayangkan otomatis** (`https://ossyway.pages.dev`, HTTPS bawaan). Worker AI: `npm run worker:deploy`.
+
+### Build APK Android
+
+Aplikasi dibungkus **Capacitor 9** menjadi APK Android asli — seluruh SPA +
+`road_graph.json` ikut terbundle, sehingga **peta, routing, dan Fallback Siaga
+berjalan penuh tanpa internet** (hanya AI/MAGMA yang butuh jaringan).
+
+```bash
+npm run build          # hasilkan dist/
+npx cap sync android   # salin dist/ ke aset Android
+cd android
+.\gradlew.bat assembleDebug     # → app/build/outputs/apk/debug/app-debug.apk
+.\gradlew.bat assembleRelease   # → app/build/outputs/apk/release/app-release.apk (ditandatangani keystore lokal)
+```
+
+Syarat: JDK 17 + Android SDK (platform & build-tools). Keystore release
+dihasilkan lokal dan **di-gitignore** (tak pernah masuk repo).
+
+## Data: Pratinjau Jujur + Jaringan Jalan Riil (Fase LIVE, 10–11 Des 2026)
+
+OSSYWAY memakai **satu mode dengan kopy jujur** (tanpa mode ganda):
+
+| Data | Sumber | Status |
+|------|--------|--------|
+| Jaringan jalan (5.995 simpul · 6.751 edge · 1.672 km) | OpenStreetMap via Overpass API | **Riil** — di-fetch sekali saat boot, jalan offline |
+| 6 titik kumpul (nama, koordinat, elevasi) | OpenStreetMap + Open-Meteo Elevation | **Riil** — sekolah & desa nyata kawasan Tengger |
+| KRB, koridor lahar, sektor abu, status gunung | Pratinjau statis | Menunggu integrasi live MAGMA (API resmi hackathon) |
+| Anomali termal FIRMS, curah hujan hulu | Pratinjau statis | Menunggu pipeline live (API key sudah siap) |
+
+Banner **"Data Bahaya Pratinjau"** di setiap layar menjelaskan status ini secara jujur; saat koneksi terputus, **Fallback Siaga** menampilkan panduan 4-poin otomatis. Jika kredensial MAGMA belum terisi, aplikasi tetap 100% berfungsi.
+
+Dataset GeoJSON statis tetap dijaga **< 350 KB** (guard `npm run check:data`), dan `road_graph.json` (graph OSM ±1,7 MB) dipantau guard terpisah 2.560 KB.
 
 ## Struktur Proyek
 
@@ -152,47 +163,31 @@ ossyway/
 │   │   └── common/          # Button, Card, Chip, Panel
 │   └── pages/               # Home, Assistant, Shelters, Data
 ├── public/
-│   └── data/                # GeoJSON statis (volcano, KRB, lahar, abu, roads, shelters)
+│   └── data/                # GeoJSON statis + road_graph.json (graph OSM)
 ├── workers/                 # Cloudflare Worker (ai-proxy.ts)
-├── scripts/pipeline/        # Python scripts untuk ingest data
+├── android/                 # Proyek Android (Capacitor) untuk APK
+├── capacitor.config.ts      # Konfigurasi APK (appId, webDir=dist)
+├── scripts/pipeline/        # Python: fetch OSM/shelter/POI + build graph
 ├── .github/workflows/       # GitHub Actions pipeline
 └── docs/
-    └── API_MAGMA_USAGE.md   # Dokumentasi API MAGMA
+    ├── API_MAGMA_USAGE.md   # Dokumentasi pemanfaatan API MAGMA
+    └── COMPONENTS.md        # Daftar komponen, versi & lisensi
 ```
 
 ## Daftar Komponen & Lisensi
 
-### Dependencies (package.json)
+Seluruh dependensi (19 paket langsung, ±300 transitif) berlisensi
+open-source (MIT / ISC / BSD-3-Clause / Apache-2.0) — daftar versi-lengkap:
+**[docs/COMPONENTS.md](docs/COMPONENTS.md)**.
 
-| Nama Paket | Versi | Sumber | Lisensi |
-|------------|-------|--------|---------|
-| React | 18.3.1 | npm | MIT |
-| React DOM | 18.3.1 | npm | MIT |
-| React Router DOM | 7.9.0 | npm | MIT |
-| Vite | 7.1.0 | npm | MIT |
-| @vitejs/plugin-react | 5.0.0 | npm | MIT |
-| TypeScript | 5.9.0 | npm | MIT |
-| Tailwind CSS | 3.4.17 | npm | MIT |
-| autoprefixer | 10.4.20 | npm | MIT |
-| postcss | 8.5.0 | npm | MIT |
-| @turf/turf | 7.2.0 | npm | MIT (lihat paket) |
-| lucide-react | 0.544.0 | npm | MIT |
-| maplibre-gl | 5.0.0 | npm | MIT (lihat paket) |
-| @types/geojson | 7946.0.16 | npm | MIT |
-| @types/react | 18.3.12 | npm | MIT |
-| @types/react-dom | 18.3.12 | npm | MIT |
-
-### Python Dependencies (scripts/pipeline/requirements.txt)
-
-| Nama Paket | Versi | Sumber | Lisensi |
-|------------|-------|--------|---------|
-| requests | >=2.31,<3.0 | PyPI | Apache-2.0 |
-| shapely | >=2.0 | PyPI | BSD-3-Clause |
-| geopandas | >=0.14 | PyPI | BSD-3-Clause |
+Pipeline Python (`scripts/pipeline/`) memakai **stdlib saja** (`urllib`,
+`json`, `math`) — tanpa dependensi pihak ketiga.
 
 ## Tautan Repository
 
-[Tautan repo — diisi saat publik]
+- **Kode**: https://github.com/bangdhidotcom/ossyway
+- **Live**: https://ossyway.pages.dev
+- **Worker AI**: https://ossyway-ai-proxy.jumpdotcom.workers.dev
 
 ## Disclaimer
 
