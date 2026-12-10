@@ -15,12 +15,12 @@
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
   // Binding KV untuk cache token/data/rate-limit (§5.6.2 "cache wajib").
-  // Isi "id" setelah `wrangler kv namespace create magma_cache`.
+  // magma_cache dibuat 10 Des (wrangler kv namespace create magma_cache).
   "kv_namespaces": [
     {
       "binding": "magma_cache",
-      "id": "REPLACE_WITH_KV_NAMESPACE_ID",
-      "preview_id": "REPLACE_WITH_KV_NAMESPACE_ID"
+      "id": "c55abd961fca42159451761eb410865f",
+      "preview_id": "c55abd961fca42159451761eb410865f"
     }
   ],
   // Variabel publik AMAN (bukan secret). Endpoint MAGMA riil menyusul saat
