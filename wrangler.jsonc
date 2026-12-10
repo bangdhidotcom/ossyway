@@ -1,0 +1,34 @@
+// OSSYWAY — konfigurasi Cloudflare Worker `ai-proxy` (BLUEPRINT §5.6.2).
+// Deployment:
+//   1. npx wrangler kv namespace create magma_cache   → tempel ID ke bawah
+//   2. npx wrangler secret put MAGMA_APP_ID            (dari panitia)
+//      npx wrangler secret put MAGMA_SECRET_KEY
+//      npx wrangler secret put GEMINI_API_KEY          (opsional)
+//      npx wrangler secret put GROQ_API_KEY            (opsional)
+//   3. npx wrangler deploy
+//   4. Set WORKER_URL di .env ke URL Worker (https://...workers.dev)
+// SECRET TIDAK BOLEH ditulis di file ini (aturan keamanan Bagian 2 lampiran).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ossyway-ai-proxy",
+  "main": "workers/ai-proxy.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  // Binding KV untuk cache token/data/rate-limit (§5.6.2 "cache wajib").
+  // Isi "id" setelah `wrangler kv namespace create magma_cache`.
+  "kv_namespaces": [
+    {
+      "binding": "magma_cache",
+      "id": "REPLACE_WITH_KV_NAMESPACE_ID",
+      "preview_id": "REPLACE_WITH_KV_NAMESPACE_ID"
+    }
+  ],
+  // Variabel publik AMAN (bukan secret). Endpoint MAGMA riil menyusul saat
+  // dokumentasi API diterima — kosongkan = pakai default di ai-proxy.ts.
+  "vars": {
+    "MAGMA_BASE_URL": "https://magma.esdm.go.id",
+    "MAGMA_LOGIN_PATH": "",
+    "MAGMA_STATUS_PATH": "",
+    "CORS_ORIGIN": "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174"
+  }
+}

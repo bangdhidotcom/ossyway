@@ -1,0 +1,19 @@
+# ============================================================================
+# OSSYWAY — scripts/pipeline/requirements.txt
+# Pipeline ingest hazard (BLUEPRINT §5.7, jalur live DEPER §2.2).
+#
+# Prinsip: skrip pipeline harus GRACEFUL tanpa dependensi ini (dataset mock
+# tetap jalan di MVP, §D8). `requests` ringan = standar; geopandas/shapely
+# hanya untuk jalur live (buffer koridor + simplify) dan diinstall optional
+# di workflow (gagal install TIDAK menggagalkan build MVP).
+# ============================================================================
+
+# Wajib utk fetch live (NASA EONET/FIRMS, Open-Meteo, Overpass). Ringan.
+requests>=2.31,<3.0
+
+# Jalur live build_corridors.py (defer §2.2):
+#   - shapely   : buffer alur sungai -> koridor lahar
+#   - geopandas : simplify + round + compact GeoJSON
+# Dipakai hanya bila terpasang; tanpa keduanya skrip tetap exit 0 (jalur stdlib).
+shapely>=2.0
+geopandas>=0.14

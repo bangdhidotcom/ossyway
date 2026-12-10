@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+
+# Build
+dist/
+
+# Kredensial (aturan keamanan blueprint §9.3 — secret HANYA di env Worker, bukan repo)
+.env
+.env.local
+.env.*.local
+.dev.vars
+.dev.vars.*
+
+# Artefak QA Playwright (console log / screenshot lokal)
+.playwright-mcp/
+
+# Editor / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.iml
+.DS_Store
+
+# Logs
+*.log
+npm-debug.log*
+
+# Artefak pipeline / scratch dev (temuan QA H1 — jangan ke-commit)
+raw/
+__pycache__/
+*.pyc
+repro*.mts
+repro*.mjs
+ossyway-*.png
+diag-*.mjs
+etc.txt
+notes_*.md
+
+# State lokal Wrangler (miniflare/KV/D1 — bukan bagian repo)
+.wrangler/

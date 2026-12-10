@@ -1,0 +1,90 @@
+import { useEffect, useState } from 'react'
+
+/**
+ * StatusBar — blueprint §3.0: timestamp sinkron + ukuran GeoJSON + status pipeline.
+ * Sumber data: `public/data/manifest.json` (Lane D, §6.2). Selama manifest belum
+ * tersedia, tampil angka mockup konsisten §6.3 (mode studi kasus, §D1).
+ */
+export interface StatusBarProps {
+  /** Dipaksa dari luar (mis. dari store Lane A/C); default = hasil fetch manifest. */
+  dataAsOf?: string
+  geojsonKb?: number
+  pipelineStatus?: string
+}
+
+const MANIFEST_URL = '/data/manifest.json'
+// §6.3 — angka konsisten mockup (mode studi kasus, §D1)
+const MOCK_DATA_AS_OF = '11:00 WIB'
+const MOCK_PIPELINE = 'Studi kasus'
+
+interface ManifestShape {
+  updated_at?: string
+  total_kb?: number
+}
+
+function formatWib(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  const wib = new Date(d.getTime() + (7 * 60 + d.getTimezoneOffset()) * 60_000)
+  const hh = String(wib.getHours()).padStart(2, '0')
+  const mm = String(wib.getMinutes()).padStart(2, '0')
+  return `${hh}:${mm} WIB`
+}
+
+export default function StatusBar({
+  dataAsOf,
+  geojsonKb,
+  pipelineStatus,
+}: StatusBarProps) {
+  const [manifest, setManifest] = useState<ManifestShape | null>(null)
+  const [manifestMissing, setManifestMissing] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    fetch(MANIFEST_URL)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: ManifestShape | null) => {
+        if (cancelled) return
+        if (data) setManifest(data)
+        else setManifestMissing(true)
+      })
+      .catch(() => {
+        if (!cancelled) setManifestMissing(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const rawTimestamp = dataAsOf ?? manifest?.updated_at
+  const timestamp = rawTimestamp ? (dataAsOf ? dataAsOf : formatWib(rawTimestamp)) : MOCK_DATA_AS_OF
+  const sizeLabel =
+    geojsonKb != null
+      ? `${geojsonKb} KB`
+      : manifest?.total_kb != null
+        ? `${manifest.total_kb} KB`
+        : manifestMissing
+          ? '< 350 KB'
+          : 'memuat…'
+  const manifestSyncedAt = manifest?.updated_at ? formatWib(manifest.updated_at) : ''
+  const pipeline = pipelineStatus ?? (manifestSyncedAt ? `Sinkron ${manifestSyncedAt}` : MOCK_PIPELINE)
+
+  return (
+    <footer
+      aria-label="Status data"
+      className="sticky bottom-0 z-40 border-t border-line bg-surface shadow-dark"
+    >
+      <div className="mx-auto flex w-full max-w-page flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2 font-mono text-caption text-muted lg:px-6">
+        <span>
+          <span className="text-ink">Diperbarui {timestamp}</span>
+        </span>
+        <span>
+          GeoJSON: <span className="text-ink">{sizeLabel}</span>
+        </span>
+        <span>
+          Pipeline: <span className="text-ink">{pipeline}</span>
+        </span>
+      </div>
+    </footer>
+  )
+}

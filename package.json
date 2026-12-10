@@ -1,0 +1,38 @@
+{
+  "name": "ossyway",
+  "private": true,
+  "version": "0.1.0",
+  "description": "OSSYWAY - Multi-Hazard Volcanic Evacuation Wayfinder (MAGMA API Hackathon 2026)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "node scripts/check-geojson-size.mjs && tsc && vite build",
+    "check:data": "node scripts/check-geojson-size.mjs",
+    "preview": "vite preview",
+    "worker:dev": "wrangler dev",
+    "worker:deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@turf/turf": "^7.2.0",
+    "lucide-react": "^0.544.0",
+    "maplibre-gl": "^5.0.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^7.9.0"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.16",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^5.0.0",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.5.0",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.9.0",
+    "vite": "^7.1.0",
+    "wrangler": "^4.172.1"
+  },
+  "allowScripts": {
+    "esbuild": true
+  }
+}

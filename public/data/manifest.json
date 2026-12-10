@@ -1,0 +1,93 @@
+{
+  "generated_at": "2026-12-09T12:22:18Z",
+  "updated_at": "2026-12-08T10:00:00Z",
+  "reference": {
+    "name": "Gunung Studi Kasus",
+    "coords": [
+      112.953,
+      -7.942
+    ]
+  },
+  "coordinate_precision_decimals": 5,
+  "size_limit_kb": 350,
+  "total_kb": 13.8,
+  "files": [
+    {
+      "name": "volcano.geojson",
+      "bytes": 986,
+      "kb": 1.0,
+      "checksum": "sha256:8ee80001df61e74b8fa960501831d1a186c4226eb6bd09988ec6acf5a65e71a4",
+      "updated_at": "2026-12-08T10:00:00Z",
+      "source": "MAGMA Indonesia, PVMBG (studi kasus sintetis)"
+    },
+    {
+      "name": "krb.geojson",
+      "bytes": 1785,
+      "kb": 1.7,
+      "checksum": "sha256:82a56d45eef55e8ace062cf16b97ce8fe9cb8afa2a463a900bcfc30034f0982f",
+      "updated_at": "2026-12-08T10:00:00Z",
+      "source": "MAGMA Indonesia, PVMBG (studi kasus sintetis)"
+    },
+    {
+      "name": "lahar_corridors.geojson",
+      "bytes": 983,
+      "kb": 1.0,
+      "checksum": "sha256:c0314368fe56eb79b8f98d1391d276f665b290ff872958d44e4119e4e3f915a4",
+      "updated_at": "2026-12-08T10:00:00Z",
+      "source": "MAGMA Indonesia, PVMBG (studi kasus sintetis)"
+    },
+    {
+      "name": "ash_sector.geojson",
+      "bytes": 612,
+      "kb": 0.6,
+      "checksum": "sha256:3ac2e680c69c028b603f20dfb4fde5bd478117b34c04a94551c7639cd407a78a",
+      "updated_at": "2026-12-08T10:00:00Z",
+      "source": "MAGMA Indonesia, PVMBG (studi kasus sintetis)"
+    },
+    {
+      "name": "roads.geojson",
+      "bytes": 5563,
+      "kb": 5.4,
+      "checksum": "sha256:1eafb18659eda723875eefad6a8b3ea6822d23dd1f9831b258bddc34e89aeb8c",
+      "updated_at": "2026-12-08T06:00:00Z",
+      "source": "OpenStreetMap Road Graph (versi mingguan, sintetis)"
+    },
+    {
+      "name": "shelters.geojson",
+      "bytes": 1447,
+      "kb": 1.4,
+      "checksum": "sha256:abd907c9f336fd3abbf7ce26ca027ccc95c98ce04e0b81a0071bbe2f2fab8399",
+      "updated_at": "2026-12-08T10:00:00Z",
+      "source": "MAGMA Indonesia, PVMBG (studi kasus sintetis)"
+    },
+    {
+      "name": "hazard_layers.json",
+      "bytes": 2749,
+      "kb": 2.7,
+      "checksum": "sha256:e4cfa00dbc7977bc612cba8cdf5ebd410dca743429be8a602e87ba9b4e66b0be",
+      "updated_at": "2026-12-08T10:00:00Z",
+      "source": "MAGMA Indonesia, PVMBG (studi kasus sintetis)"
+    }
+  ],
+  "sizes": {
+    "volcano.geojson": 1.0,
+    "krb.geojson": 1.7,
+    "lahar_corridors.geojson": 1.0,
+    "ash_sector.geojson": 0.6,
+    "roads.geojson": 5.4,
+    "shelters.geojson": 1.4,
+    "hazard_layers.json": 2.7
+  },
+  "checksums": {
+    "volcano.geojson": "sha256:8ee80001df61e74b8fa960501831d1a186c4226eb6bd09988ec6acf5a65e71a4",
+    "krb.geojson": "sha256:82a56d45eef55e8ace062cf16b97ce8fe9cb8afa2a463a900bcfc30034f0982f",
+    "lahar_corridors.geojson": "sha256:c0314368fe56eb79b8f98d1391d276f665b290ff872958d44e4119e4e3f915a4",
+    "ash_sector.geojson": "sha256:3ac2e680c69c028b603f20dfb4fde5bd478117b34c04a94551c7639cd407a78a",
+    "roads.geojson": "sha256:1eafb18659eda723875eefad6a8b3ea6822d23dd1f9831b258bddc34e89aeb8c",
+    "shelters.geojson": "sha256:abd907c9f336fd3abbf7ce26ca027ccc95c98ce04e0b81a0071bbe2f2fab8399",
+    "hazard_layers.json": "sha256:e4cfa00dbc7977bc612cba8cdf5ebd410dca743429be8a602e87ba9b4e66b0be"
+  },
+  "source": "MAGMA Indonesia, PVMBG / sumber terbuka (NASA FIRMS & EONET, Open-Meteo, OpenStreetMap) — nilai sintetis konsisten mockup §6.3",
+  "attribution": "MAGMA Indonesia, PVMBG",
+  "disclaimer": "Bukan kanal peringatan resmi PVMBG"
+}

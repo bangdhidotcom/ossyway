@@ -1,0 +1,328 @@
+// ============================================================================
+// OSSYWAY — src/state/hazardStore.tsx
+// Context store bersama `useHazardStore` (BLUEPRINT §3.1 "State yang dipegang",
+// §8.2 Hari 2). Satu sumber kebenaran untuk 4 layar: lokasi user, set layer
+// ancaman §D12, laporan warga §D11, hasil routing deterministik §5.3, status
+// gunung dari `magmaClient` (mock-first §D1), dan toggle legenda.
+//
+// Semua nilai turunan (jarak ke puncak, userHits, blockedSegments, opsi rute)
+// dihitung lewat useMemo — tidak ada state ganda yang bisa drift.
+// ============================================================================
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import * as turf from '@turf/turf'
+import type { ContextPayload, FieldReport, HazardLayer, HazardType, RoadGraph, Shelter, VolcanoStatus } from '../lib/types'
+import {
+  DEFAULT_USER_LOCATION,
+  MOCK_DATA_AS_OF,
+  SUMMIT_COORDS,
+  SYNTHETIC_FIELD_REPORT_EXAMPLE,
+  SYNTHETIC_HAZARD_LAYERS,
+  SYNTHETIC_ROAD_GRAPH,
+  SYNTHETIC_SHELTERS,
+  SYNTHETIC_VOLCANO_STATUS,
+  SYNTHETIC_WEATHER,
+} from '../lib/syntheticDataset'
+import {
+  annotateSheltersFromRoutes,
+  computeRouteOptions,
+  resolveBlockedSegments,
+  snapPointToGraph,
+  userHazardHits,
+  type LngLat,
+  type RouteOptionDetailed,
+} from '../lib/routing'
+import { DEFAULT_FIELD_CONSTRAINTS, toWibTimeLabel } from '../lib/contextBuilder'
+import { DEFAULT_SELECTED_CHIPS, type ProbeSpec } from '../lib/probe'
+import { getVolcanoStatus } from '../lib/magmaClient'
+
+/** Chip §3.2 → `FieldReport.type` §6.1 (chip laporan dari probe /assistant). */
+const CHIP_TO_REPORT_TYPE: Record<string, FieldReport['type']> = {
+  'Jembatan Terendam': 'jembatan_terendam',
+  'Jalan Longsor / Tertutup Material': 'jalan_longsor',
+  'Abu Tebal · Jarak Pandang <10 M': 'abu_tebal',
+  'Listrik & Sinyal Padam': 'listrik_sinyal_padam',
+  Lainnya: 'lainnya',
+}
+
+function round1(x: number): number {
+  return Math.round(x * 10) / 10
+}
+
+export interface FieldReportInput {
+  chip?: string
+  text: string
+  coords: LngLat
+}
+
+/** Pesan chat /assistant — struktur identik dengan `ChatMessage` (ChatThread). */
+export interface ChatMessageState {
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+  timestamp?: string
+  probe?: ProbeSpec
+}
+
+/**
+ * State percakapan /assistant — DISIMPAN DI STORE agar obrolan tidak hilang
+ * saat user berpindah tab (permintaan user 10 Des 2026).
+ */
+export interface AssistantChatState {
+  messages: ChatMessageState[]
+  /** id pesan AI yang probe-nya masih menunggu jawaban. */
+  activeProbeId: string | null
+  lastQuestion: string
+  /** Ringkasan teks jawaban probe terakhir → konteks AI untuk pesan lanjutan. */
+  lastAnswerSummary: string | null
+  /** Chip kondisi rombongan (juga menggerakkan kotak deterministik). */
+  selectedChips: string[]
+}
+
+export interface HazardStoreValue {
+  // --- data dasar ---
+  userLocation: LngLat
+  distanceToSummitKm: number
+  hazardLayers: HazardLayer[]
+  roadGraph: RoadGraph
+  /** Shelter dianotasi `distanceFromUserKm`/`etaMin` dari hasil routing. */
+  shelters: Shelter[]
+  fieldReports: FieldReport[]
+  volcanoStatus: VolcanoStatus
+  volcanoMode: 'mock' | 'live'
+  weather: typeof SYNTHETIC_WEATHER
+  dataAsOf: string
+  // --- turunan §3.1 ---
+  userHits: HazardType[]
+  inLaharCorridor: boolean
+  inAshSector: boolean
+  /** Opsi rute top-3 (R1/R2/R3) memakai constraint default (motor, §6.3). */
+  routeOptions: RouteOptionDetailed[]
+  /** Penandaan user ∪ laporan `confirmed` (§D11) — dipakai reroute & keputusan. */
+  blockedSegments: string[]
+  // --- state UI ---
+  activeLayers: string[]
+  markingActive: boolean
+  selectedShelterId: string | null
+  // --- state chat /assistant (persisten lintas tab, 10 Des) ---
+  chat: AssistantChatState
+  setChat: (updater: (prev: AssistantChatState) => AssistantChatState) => void
+  // --- aksi ---
+  toggleLayer: (id: string) => void
+  setMarkingActive: (active: boolean) => void
+  toggleBlockEdge: (edgeId: string) => void
+  setUserLocation: (coords: LngLat) => void
+  selectShelter: (id: string | null) => void
+  addFieldReport: (input: FieldReportInput) => FieldReport
+  /** Hitung ulang rute dengan constraint berbeda (mis. moda jalan kaki). */
+  routesFor: (fieldConstraints: ContextPayload['field_constraints']) => RouteOptionDetailed[]
+}
+
+const HazardStoreContext = createContext<HazardStoreValue | null>(null)
+
+/** Kunci sessionStorage untuk chat /assistant (persisten lintas tab + reload). */
+const CHAT_SESSION_KEY = 'ossyway.chat.v1'
+
+/** Muat state chat dari sessionStorage (aman dari JSON rusak). */
+function loadChatState(): AssistantChatState {
+  const fallback: AssistantChatState = {
+    messages: [],
+    activeProbeId: null,
+    lastQuestion: '',
+    lastAnswerSummary: null,
+    selectedChips: [...DEFAULT_SELECTED_CHIPS],
+  }
+  try {
+    const raw = sessionStorage.getItem(CHAT_SESSION_KEY)
+    if (!raw) return fallback
+    const parsed = JSON.parse(raw) as Partial<AssistantChatState>
+    if (!Array.isArray(parsed.messages)) return fallback
+    const messages = parsed.messages.filter(
+      (m): m is ChatMessageState =>
+        Boolean(m) && typeof m.id === 'string' && typeof m.text === 'string' &&
+        (m.role === 'user' || m.role === 'assistant'),
+    )
+    return {
+      messages,
+      activeProbeId: typeof parsed.activeProbeId === 'string' ? parsed.activeProbeId : null,
+      lastQuestion: typeof parsed.lastQuestion === 'string' ? parsed.lastQuestion : '',
+      lastAnswerSummary: typeof parsed.lastAnswerSummary === 'string' ? parsed.lastAnswerSummary : null,
+      selectedChips:
+        Array.isArray(parsed.selectedChips) && parsed.selectedChips.length
+          ? parsed.selectedChips
+          : [...DEFAULT_SELECTED_CHIPS],
+    }
+  } catch {
+    return fallback
+  }
+}
+
+export function HazardStoreProvider({ children }: { children: ReactNode }) {
+  // Lokasi awal = titik default mockup §6.3 (8.4 km dari puncak).
+  const [userLocation, setUserLocationState] = useState<LngLat>([...DEFAULT_USER_LOCATION] as LngLat)
+  const [hazardLayers] = useState<HazardLayer[]>(SYNTHETIC_HAZARD_LAYERS)
+  const [roadGraph] = useState<RoadGraph>(SYNTHETIC_ROAD_GRAPH)
+  const [baseShelters] = useState<Shelter[]>(SYNTHETIC_SHELTERS)
+
+  // §D11 — laporan awal = contoh §5.4 (jembatan Kali Selatan, unverified).
+  const [fieldReports, setFieldReports] = useState<FieldReport[]>([{ ...SYNTHETIC_FIELD_REPORT_EXAMPLE }])
+
+  // Penandaan user. Default = `DEFAULT_FIELD_CONSTRAINTS.blocked_segments`
+  // (§5.4: "Jembatan Kali Selatan Tertutup" — chip default tercentang §3.2).
+  const [userBlockedEdges, setUserBlockedEdges] = useState<string[]>([...DEFAULT_FIELD_CONSTRAINTS.blocked_segments])
+
+  const [activeLayers, setActiveLayers] = useState<string[]>(['lahar', 'ash', 'route', 'user'])
+  const [markingActive, setMarkingActive] = useState(false)
+  const [selectedShelterId, setSelectedShelterId] = useState<string | null>(null)
+
+  // Chat /assistant persisten lintas rute + reload (permintaan 10 Des) —
+  // default chips = mockup §3.2 (angka mockup tetap sebelum ada probe).
+  const [chat, setChat] = useState<AssistantChatState>(loadChatState)
+
+  // Simpan ke sessionStorage setiap perubahan (obrolan tidak hilang saat
+  // berpindah tab maupun saat halaman di-reload).
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(CHAT_SESSION_KEY, JSON.stringify(chat))
+    } catch {
+      /* kuota penuh/di-block — state tetap hidup di memori */
+    }
+  }, [chat])
+
+  // Status gunung dari Worker (`magmaClient`, cache 60 mnt §5.6.1) — tanpa
+  // Worker/kredensial → sintetis (Level III SIAGA, mock-first §D1).
+  const [volcanoStatus, setVolcanoStatus] = useState<VolcanoStatus>(SYNTHETIC_VOLCANO_STATUS)
+  const [volcanoMode, setVolcanoMode] = useState<'mock' | 'live'>('mock')
+  const [dataAsOf, setDataAsOf] = useState<string>(MOCK_DATA_AS_OF)
+
+  useEffect(() => {
+    let cancelled = false
+    getVolcanoStatus()
+      .then((res) => {
+        if (cancelled) return
+        setVolcanoStatus(res.status)
+        setVolcanoMode(res.mode)
+        setDataAsOf(res.data_as_of)
+      })
+      .catch(() => {
+        /* getVolcanoStatus tidak me-throw; biarkan default sintetis */
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // --- Turunan §3.1 -------------------------------------------------------
+  const distanceToSummitKm = useMemo(
+    () => round1(turf.distance(userLocation, SUMMIT_COORDS, { units: 'kilometers' })),
+    [userLocation],
+  )
+
+  const userHits = useMemo(() => userHazardHits(userLocation, hazardLayers), [userLocation, hazardLayers])
+  const inLaharCorridor = userHits.includes('lahar')
+  const inAshSector = userHits.includes('abu')
+
+  const blocked = useMemo(
+    () => resolveBlockedSegments(userBlockedEdges, fieldReports, roadGraph),
+    [userBlockedEdges, fieldReports, roadGraph],
+  )
+  const blockedSegments = blocked.hardBlocked
+
+  const computeRoutes = useCallback(
+    (fieldConstraints: ContextPayload['field_constraints']) =>
+      computeRouteOptions({
+        userLocation,
+        shelters: baseShelters,
+        roadGraph,
+        hazardLayers,
+        userBlockedEdges,
+        fieldReports,
+        fieldConstraints,
+      }),
+    [userLocation, baseShelters, roadGraph, hazardLayers, userBlockedEdges, fieldReports],
+  )
+
+  const routeOptions = useMemo(() => computeRoutes(DEFAULT_FIELD_CONSTRAINTS), [computeRoutes])
+
+  const shelters = useMemo(() => annotateSheltersFromRoutes(baseShelters, routeOptions), [baseShelters, routeOptions])
+
+  const routesFor = useCallback(
+    (fieldConstraints: ContextPayload['field_constraints']) => computeRoutes(fieldConstraints),
+    [computeRoutes],
+  )
+
+  // --- Aksi ---------------------------------------------------------------
+  const toggleLayer = useCallback((id: string) => {
+    setActiveLayers((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+  }, [])
+
+  const toggleBlockEdge = useCallback((edgeId: string) => {
+    setUserBlockedEdges((prev) => (prev.includes(edgeId) ? prev.filter((x) => x !== edgeId) : [...prev, edgeId]))
+  }, [])
+
+  const setUserLocation = useCallback((coords: LngLat) => {
+    setUserLocationState([coords[0], coords[1]])
+    setSelectedShelterId(null)
+  }, [])
+
+  const selectShelter = useCallback((id: string | null) => setSelectedShelterId(id), [])
+
+  const addFieldReport = useCallback(
+    (input: FieldReportInput): FieldReport => {
+      const nowIso = new Date().toISOString()
+      // Snap ke segmen terdekat (§5.3) agar laporan ikut memicu penalti/hard-block.
+      const snap = snapPointToGraph(input.coords, roadGraph)
+      const report: FieldReport = {
+        id: `fr-${Date.now().toString(36)}`,
+        type: CHIP_TO_REPORT_TYPE[input.chip ?? ''] ?? 'lainnya',
+        text: (input.text || input.chip || 'Kondisi lapangan').slice(0, 140),
+        coords: [input.coords[0], input.coords[1]],
+        reported_at: nowIso,
+        data_as_of: toWibTimeLabel(nowIso),
+        status: 'unverified', // §D11: default anekdot — confirmed hanya dari verifikasi
+        ...(snap ? { segment_id: snap.edge.id } : {}),
+      }
+      setFieldReports((prev) => [...prev, report])
+      return report
+    },
+    [roadGraph],
+  )
+
+  const value: HazardStoreValue = {
+    userLocation,
+    distanceToSummitKm,
+    hazardLayers,
+    roadGraph,
+    shelters,
+    fieldReports,
+    volcanoStatus,
+    volcanoMode,
+    weather: SYNTHETIC_WEATHER,
+    dataAsOf,
+    userHits,
+    inLaharCorridor,
+    inAshSector,
+    routeOptions,
+    blockedSegments,
+    activeLayers,
+    markingActive,
+    selectedShelterId,
+    chat,
+    setChat,
+    toggleLayer,
+    setMarkingActive,
+    toggleBlockEdge,
+    setUserLocation,
+    selectShelter,
+    addFieldReport,
+    routesFor,
+  }
+
+  return <HazardStoreContext.Provider value={value}>{children}</HazardStoreContext.Provider>
+}
+
+/** Ambil store. Wajib dipakai di dalam `HazardStoreProvider`. */
+export function useHazardStore(): HazardStoreValue {
+  const ctx = useContext(HazardStoreContext)
+  if (!ctx) throw new Error('useHazardStore harus dipakai di dalam HazardStoreProvider')
+  return ctx
+}
