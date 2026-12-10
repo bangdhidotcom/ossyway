@@ -357,7 +357,7 @@ export default function Assistant() {
     // viewport (tanpa dobel scroll, permintaan 10 Des) — konten yang kepanjangan
     // scroll DI DALAM masing-masing panel (kartu kiri & thread chat), composer
     // selalu terpaku di bawah chat. Mobile tetap satu scroll halaman.
-    <div className="flex min-h-0 flex-1 flex-col gap-4 py-4 lg:py-6">
+    <div className="flex flex-1 flex-col gap-4 py-4 lg:min-h-0 lg:py-6">
       {/* §3.2 langkah 1 — header layar */}
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-display">OSSYWAY Field AI — Pemandu Evakuasi Berbasis Data Aktif</h1>
@@ -366,10 +366,10 @@ export default function Assistant() {
         </p>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[380px_1fr] lg:grid-rows-[minmax(0,1fr)]">
+      <div className="grid flex-1 grid-cols-1 gap-4 lg:min-h-0 lg:grid-cols-[380px_1fr] lg:grid-rows-[minmax(0,1fr)]">
         {/* KIRI — SATU kotak deterministik: tinggi sejajar chatbox (flex-1),
             offline, diperbarui data terbaru (permintaan 10 Des) */}
-        <aside className="order-2 flex min-h-0 flex-col overflow-y-auto overscroll-contain lg:order-1">
+        <aside className="order-2 flex flex-col lg:order-1 lg:min-h-0">
           <DecisionCard
             data={decision}
             loading={loading}
@@ -383,7 +383,7 @@ export default function Assistant() {
                 ? 'Diperbarui AI dengan data terkini + umpan balik lapangan Anda.'
                 : 'Mode deterministik — selalu tersedia offline; diperbarui otomatis dengan data terbaru yang diperoleh, termasuk umpan balik lapangan Anda.'
             }
-            className="min-h-0 flex-1"
+            className="lg:min-h-0 lg:flex-1"
           />
         </aside>
 
@@ -398,9 +398,12 @@ export default function Assistant() {
             onProbeSubmit={handleProbeSubmit}
             typing={probing}
             probeDisabled={loading}
-            className="min-h-0 flex-1"
+            className="lg:min-h-0 lg:flex-1"
           />
-          <form className="flex items-center gap-2 border-t border-line pt-3" onSubmit={handleInputSubmit}>
+            {/* `relative` WAJIB: label sr-only position:absolute tanpa positioned
+              ancestor → containing block = ICB → posisi statisnya menambah
+              scrollHeight dokumen (dobel scroll di mobile, temuan 10 Des). */}
+          <form className="relative flex items-center gap-2 border-t border-line pt-3" onSubmit={handleInputSubmit}>
             <label className="sr-only" htmlFor="assistant-chat-input">
               Pesan untuk asisten
             </label>
