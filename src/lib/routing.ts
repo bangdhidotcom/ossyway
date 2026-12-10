@@ -524,12 +524,12 @@ function dedupeLine(coords: LngLat[]): LngLat[] {
 }
 
 /**
- * Hitung opsi rute top-3 (R1/R2/R3) untuk semua shelter kandidat (§5.3).
- * Urutan keluaran: `safetyScore` desc, jarak asc. Shelter yang tak terjangkau
- * (terpencil oleh hard-block) dikecualikan; `blocked` tetap false pada yang
- * dikembalikan.
+ * Hitung rute ke SEMUA shelter kandidat (tanpa filter top-3, tanpa id R#).
+ * Dipakai untuk anotasi direktori titik aman — ETA/jarak rute harus tersedia
+ * untuk tiap shelter, bukan hanya 3 teratas (Fase LIVE: 6 titik kumpul riil).
+ * Urutan = urutan kandidat (jarak user→shelter asc, deterministik).
  */
-export function computeRouteOptions(params: ComputeRoutesParams): RouteOptionDetailed[] {
+export function computeAllRoutes(params: ComputeRoutesParams): RouteOptionDetailed[] {
   const { userLocation, shelters, roadGraph, hazardLayers, userBlockedEdges, fieldReports, fieldConstraints } = params;
 
   const { hardBlocked, penalized } = resolveBlockedSegments(userBlockedEdges, fieldReports, roadGraph);
@@ -550,11 +550,13 @@ export function computeRouteOptions(params: ComputeRoutesParams): RouteOptionDet
   const transport = fieldConstraints?.transport ?? 'motor';
   const speedMPerMin = SPEED_M_PER_MIN[transport] ?? SPEED_M_PER_MIN.motor;
 
-  // Kandidat: 4 shelter terdekat (turf.distance user→shelter), urut deterministik.
+  // Kandidat: SEMUA shelter (urut deterministik: jarak user→shelter asc).
+  // Fase LIVE 10 Des: 6 titik kumpul riil — pembatasan 4 terdekat membuat
+  // shelter di luar top-3 kehilangan ETA di direktori ("—"). A* per shelter
+  // tetap murah (graph ±6,7 rb edge).
   const candidates = shelters
     .map((s) => ({ s, d: turf.distance(userLocation, s.coords, { units: 'kilometers' }) }))
-    .sort((a, b) => a.d - b.d || a.s.id.localeCompare(b.s.id))
-    .slice(0, 4);
+    .sort((a, b) => a.d - b.d || a.s.id.localeCompare(b.s.id));
 
   const options: RouteOptionDetailed[] = [];
   for (const { s } of candidates) {
@@ -664,7 +666,16 @@ export function computeRouteOptions(params: ComputeRoutesParams): RouteOptionDet
     });
   }
 
-  const open = options
+  return options;
+}
+
+/**
+ * Pilih top-3 rute (R1/R2/R3) dari kumpulan opsi (§5.3).
+ * Urutan: `safetyScore` desc, jarak asc, id asc (deterministik). Shelter yang
+ * tak terjangkau (blocked) dikecualikan; objek di-assign `id` R1–R3 in-place.
+ */
+export function pickTopRoutes(all: RouteOptionDetailed[]): RouteOptionDetailed[] {
+  const open = all
     .filter((o) => !o.blocked)
     .sort((a, b) => b.safetyScore - a.safetyScore || a.distance_km - b.distance_km || a.targetShelterId.localeCompare(b.targetShelterId));
   const top = open.slice(0, 3);
@@ -672,6 +683,14 @@ export function computeRouteOptions(params: ComputeRoutesParams): RouteOptionDet
     o.id = `R${i + 1}`;
   });
   return top;
+}
+
+/**
+ * Hitung opsi rute top-3 (R1/R2/R3) — kontrak lama untuk peta/Home/Asisten.
+ * Kandidat = semua shelter, lalu `pickTopRoutes` memilih 3 terbaik (§5.3).
+ */
+export function computeRouteOptions(params: ComputeRoutesParams): RouteOptionDetailed[] {
+  return pickTopRoutes(computeAllRoutes(params));
 }
 
 /**

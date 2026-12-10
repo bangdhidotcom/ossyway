@@ -40,7 +40,7 @@ function shelterLines(shelter: Shelter, windDeg: number): string[] {
   }
   const line1 =
     shelter.capacity >= 500
-      ? `Elevasi: ${shelter.elevation_m} mdpl · Kapasitas ${shelter.capacity} jiwa`
+      ? `Elevasi: ${shelter.elevation_m} mdpl · Kapasitas ±${shelter.capacity} jiwa`
       : `Elevasi: ${shelter.elevation_m} mdpl · ${
           shelter.inLaharCorridor
             ? 'Dalam koridor lahar'

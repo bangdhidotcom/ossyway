@@ -75,7 +75,7 @@ export interface FieldReport {
 export interface Shelter {
   id: string;
   name: string;
-  type: 'balai' | 'gor' | 'lapangan' | 'puskesmas' | 'posko';
+  type: 'balai' | 'gor' | 'lapangan' | 'puskesmas' | 'posko' | 'sekolah' | 'desa';
   coords: [number, number]; // [lng, lat]
   elevation_m: number;
   capacity: number; // 800 dsb.

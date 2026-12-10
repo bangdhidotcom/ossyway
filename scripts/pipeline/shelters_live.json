@@ -1,0 +1,116 @@
+[
+  {
+    "id": "tk-01",
+    "name": "SMP Satu Atap",
+    "type": "sekolah",
+    "coords": [
+      112.910406,
+      -7.981489
+    ],
+    "elevation_m": 2104,
+    "capacity": 250,
+    "status": "AMAN",
+    "inLaharCorridor": false,
+    "inAshSector": false,
+    "facilities": [
+      "Halaman Terbuka"
+    ],
+    "_source": "OSM (nama+koordinat), Open-Meteo (elevasi)",
+    "_dist_peak_km": 6.4
+  },
+  {
+    "id": "tk-02",
+    "name": "SDN Argosari 01",
+    "type": "sekolah",
+    "coords": [
+      113.019244,
+      -7.976083
+    ],
+    "elevation_m": 1949,
+    "capacity": 250,
+    "status": "AMAN",
+    "inLaharCorridor": false,
+    "inAshSector": false,
+    "facilities": [
+      "Halaman Terbuka"
+    ],
+    "_source": "OSM (nama+koordinat), Open-Meteo (elevasi)",
+    "_dist_peak_km": 8.2
+  },
+  {
+    "id": "tk-03",
+    "name": "SDN Argosari 02",
+    "type": "sekolah",
+    "coords": [
+      113.018805,
+      -7.987305
+    ],
+    "elevation_m": 1764,
+    "capacity": 250,
+    "status": "AMAN",
+    "inLaharCorridor": false,
+    "inAshSector": false,
+    "facilities": [
+      "Halaman Terbuka"
+    ],
+    "_source": "OSM (nama+koordinat), Open-Meteo (elevasi)",
+    "_dist_peak_km": 8.8
+  },
+  {
+    "id": "tk-04",
+    "name": "Ngadirejo",
+    "type": "desa",
+    "coords": [
+      113.001888,
+      -7.930082
+    ],
+    "elevation_m": 1717,
+    "capacity": 500,
+    "status": "AMAN",
+    "inLaharCorridor": false,
+    "inAshSector": false,
+    "facilities": [
+      "Lapangan Desa"
+    ],
+    "_source": "OSM (nama+koordinat), Open-Meteo (elevasi)",
+    "_dist_peak_km": 5.5
+  },
+  {
+    "id": "tk-05",
+    "name": "Wonokerto",
+    "type": "desa",
+    "coords": [
+      113.000172,
+      -7.922499
+    ],
+    "elevation_m": 1726,
+    "capacity": 500,
+    "status": "AMAN",
+    "inLaharCorridor": false,
+    "inAshSector": false,
+    "facilities": [
+      "Lapangan Desa"
+    ],
+    "_source": "OSM (nama+koordinat), Open-Meteo (elevasi)",
+    "_dist_peak_km": 5.6
+  },
+  {
+    "id": "tk-06",
+    "name": "Cemorotigo",
+    "type": "desa",
+    "coords": [
+      113.008076,
+      -7.933158
+    ],
+    "elevation_m": 1584,
+    "capacity": 500,
+    "status": "AMAN",
+    "inLaharCorridor": false,
+    "inAshSector": false,
+    "facilities": [
+      "Lapangan Desa"
+    ],
+    "_source": "OSM (nama+koordinat), Open-Meteo (elevasi)",
+    "_dist_peak_km": 6.1
+  }
+]

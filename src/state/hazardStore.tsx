@@ -17,13 +17,15 @@ import {
   SUMMIT_COORDS,
   SYNTHETIC_FIELD_REPORT_EXAMPLE,
   SYNTHETIC_HAZARD_LAYERS,
-  SYNTHETIC_SHELTERS,
+  LIVE_SHELTERS,
   SYNTHETIC_VOLCANO_STATUS,
   SYNTHETIC_WEATHER,
 } from '../lib/syntheticDataset'
 import {
   annotateSheltersFromRoutes,
+  computeAllRoutes,
   computeRouteOptions,
+  pickTopRoutes,
   resolveBlockedSegments,
   snapPointToGraph,
   userHazardHits,
@@ -167,7 +169,7 @@ export function HazardStoreProvider({
   const [userLocation, setUserLocationState] = useState<LngLat>([...DEFAULT_USER_LOCATION] as LngLat)
   const [hazardLayers] = useState<HazardLayer[]>(SYNTHETIC_HAZARD_LAYERS)
   const [roadGraph] = useState<RoadGraph>(initialRoadGraph)
-  const [baseShelters] = useState<Shelter[]>(SYNTHETIC_SHELTERS)
+  const [baseShelters] = useState<Shelter[]>(LIVE_SHELTERS)
 
   // §D11 — laporan awal = contoh §5.4 (jembatan Kali Selatan, unverified).
   const [fieldReports, setFieldReports] = useState<FieldReport[]>([{ ...SYNTHETIC_FIELD_REPORT_EXAMPLE }])
@@ -247,9 +249,22 @@ export function HazardStoreProvider({
     [userLocation, baseShelters, roadGraph, hazardLayers, userBlockedEdges, fieldReports],
   )
 
-  const routeOptions = useMemo(() => computeRoutes(DEFAULT_FIELD_CONSTRAINTS), [computeRoutes])
+  const allRoutes = useMemo(() => computeAllRoutes({
+    userLocation,
+    shelters: baseShelters,
+    roadGraph,
+    hazardLayers,
+    userBlockedEdges,
+    fieldReports,
+    fieldConstraints: DEFAULT_FIELD_CONSTRAINTS,
+  }), [userLocation, baseShelters, roadGraph, hazardLayers, userBlockedEdges, fieldReports])
 
-  const shelters = useMemo(() => annotateSheltersFromRoutes(baseShelters, routeOptions), [baseShelters, routeOptions])
+  // Top-3 (R1/R2/R3) untuk peta/Home/Asisten — objek sama dengan allRoutes
+  // (pickTopRoutes hanya assign id in-place), jadi shelter di luar top-3
+  // tetap punya ETA di direktori (Fase LIVE 10 Des).
+  const routeOptions = useMemo(() => pickTopRoutes(allRoutes), [allRoutes])
+
+  const shelters = useMemo(() => annotateSheltersFromRoutes(baseShelters, allRoutes), [baseShelters, allRoutes])
 
   const routesFor = useCallback(
     (fieldConstraints: ContextPayload['field_constraints']) => computeRoutes(fieldConstraints),
