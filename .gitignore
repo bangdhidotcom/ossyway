@@ -35,6 +35,8 @@ ossyway-*.png
 diag-*.mjs
 etc.txt
 notes_*.md
+# Cache mentah Overpass (5 MB, bisa diunduh ulang: fetch_osm.py)
+scripts/pipeline/osm_roads_raw.json
 
 # State lokal Wrangler (miniflare/KV/D1 — bukan bagian repo)
 .wrangler/

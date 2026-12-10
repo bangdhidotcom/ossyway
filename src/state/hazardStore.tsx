@@ -17,7 +17,6 @@ import {
   SUMMIT_COORDS,
   SYNTHETIC_FIELD_REPORT_EXAMPLE,
   SYNTHETIC_HAZARD_LAYERS,
-  SYNTHETIC_ROAD_GRAPH,
   SYNTHETIC_SHELTERS,
   SYNTHETIC_VOLCANO_STATUS,
   SYNTHETIC_WEATHER,
@@ -156,11 +155,18 @@ function loadChatState(): AssistantChatState {
   }
 }
 
-export function HazardStoreProvider({ children }: { children: ReactNode }) {
+export function HazardStoreProvider({
+  children,
+  initialRoadGraph,
+}: {
+  children: ReactNode
+  /** Jaringan jalan nyata (OSM) — dimuat main.tsx sebelum render. */
+  initialRoadGraph: RoadGraph
+}) {
   // Lokasi awal = titik default mockup §6.3 (8.4 km dari puncak).
   const [userLocation, setUserLocationState] = useState<LngLat>([...DEFAULT_USER_LOCATION] as LngLat)
   const [hazardLayers] = useState<HazardLayer[]>(SYNTHETIC_HAZARD_LAYERS)
-  const [roadGraph] = useState<RoadGraph>(SYNTHETIC_ROAD_GRAPH)
+  const [roadGraph] = useState<RoadGraph>(initialRoadGraph)
   const [baseShelters] = useState<Shelter[]>(SYNTHETIC_SHELTERS)
 
   // §D11 — laporan awal = contoh §5.4 (jembatan Kali Selatan, unverified).
