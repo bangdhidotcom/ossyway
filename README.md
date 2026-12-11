@@ -124,7 +124,7 @@ cd android
 Syarat: JDK 17 + Android SDK (platform & build-tools). Keystore release
 dihasilkan lokal dan **di-gitignore** (tak pernah masuk repo).
 
-## Data: Pratinjau Jujur + Jaringan Jalan Riil (Fase LIVE, 10–11 Des 2026)
+## Data: LIVE + Kopy Jujur (Fase LIVE, 10–11 Des 2026)
 
 OSSYWAY memakai **satu mode dengan kopy jujur** (tanpa mode ganda):
 
@@ -132,10 +132,12 @@ OSSYWAY memakai **satu mode dengan kopy jujur** (tanpa mode ganda):
 |------|--------|--------|
 | Jaringan jalan (5.995 simpul · 6.751 edge · 1.672 km) | OpenStreetMap via Overpass API | **Riil** — di-fetch sekali saat boot, jalan offline |
 | 6 titik kumpul (nama, koordinat, elevasi) | OpenStreetMap + Open-Meteo Elevation | **Riil** — sekolah & desa nyata kawasan Tengger |
-| KRB, koridor lahar, sektor abu, status gunung | Pratinjau statis | Menunggu integrasi live MAGMA (API resmi hackathon) |
-| Anomali termal FIRMS, curah hujan hulu | Pratinjau statis | Menunggu pipeline live (API key sudah siap) |
+| Status gunung + laporan aktivitas harian (VAR) | MAGMA Indonesia/PVMBG via Worker (server-side) | **Live** — cache KV 10 menit, login ≤1×/jam |
+| Zona bahaya per koordinat (vulkanik, gempa, gerak tanah, tsunami) | MAGMA Geohazard via Worker | **Live** |
+| Anomali termal FIRMS, curah hujan & angin hulu | NASA FIRMS VIIRS SNPP NRT + Open-Meteo via Worker | **Live** |
+| KRB, koridor lahar, sektor abu | Peta statis `public/data/*.geojson` | Statis jujur — API MAGMA v2 tidak menyediakan poligon KRB |
 
-Banner **"Data Bahaya Pratinjau"** di setiap layar menjelaskan status ini secara jujur; saat koneksi terputus, **Fallback Siaga** menampilkan panduan 4-poin otomatis. Jika kredensial MAGMA belum terisi, aplikasi tetap 100% berfungsi.
+Banner **"Status Langsung MAGMA"** (atau **"Data Bahaya Cadangan"** bila MAGMA tak terjangkau) di setiap layar menjelaskan status ini secara jujur; saat koneksi terputus, **Fallback Siaga** menampilkan panduan 4-poin otomatis. Aplikasi tetap 100% berfungsi tanpa kredensial (jatuh ke mode cadangan statis).
 
 Dataset GeoJSON statis tetap dijaga **< 350 KB** (guard `npm run check:data`), dan `road_graph.json` (graph OSM ±1,7 MB) dipantau guard terpisah 2.560 KB.
 

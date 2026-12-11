@@ -8,8 +8,8 @@ Rekam layar penuh 1440×900 (atau 1280×720), tanpa suara (subtitle teks cukup).
 ## A. Pembuka — Peta Koridor (±25 dtk)
 
 1. Buka `https://ossyway.pages.dev` → splash "Memuat jaringan peta…" → peta muncul.
-2. Tunjukkan banner amber **"Data Bahaya Pratinjau"** (kejujuran data) + StatusBar
-   "Pipeline: …" + atribusi `Sumber: MAGMA Indonesia, PVMBG · bukan kanal peringatan resmi PVMBG`.
+2. Tunjukkan banner biru **"Status Langsung MAGMA"** (status live per 10 Des 2026) + StatusBar
+   "MAGMA live · per …" + atribusi `Sumber: MAGMA Indonesia, PVMBG · bukan kanal peringatan resmi PVMBG`.
 3. Arahkan kursor ke lapisan: KRB I–III, sektor abu, koridor lahar (LayerLegend).
 4. Zoom/pan sedikit — tunjukkan jaringan jalan OSM nyata (bukan garis karangan).
    *Subtitle*: "Jaringan jalan 1.672 km & 6 titik kumpul dari OpenStreetMap — riil."
@@ -44,8 +44,8 @@ Rekam layar penuh 1440×900 (atau 1280×720), tanpa suara (subtitle teks cukup).
 
 ## E. Transparansi Data (±15 dtk)
 
-1. Buka `/data` — telemetri: FIRMS [STALE · pratinjau], hujan [pratinjau],
-   **OSM Road Graph [OK] Sinkron 10 Des 2026**; ukuran GeoJSON (14,2 KB < 350 KB).
+1. Buka `/data` — telemetri: FIRMS [OK · live], hujan [OK · live], zona bahaya
+   BROMO dari MAGMA; **OSM Road Graph [OK] Sinkron 10 Des 2026**; ukuran GeoJSON (14,2 KB < 350 KB).
    *Subtitle*: "Status jujur per sumber — tanpa angka fiktif."
 
 ## F. Fallback Siaga (±20 dtk)
