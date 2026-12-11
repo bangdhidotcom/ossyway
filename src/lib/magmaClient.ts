@@ -137,3 +137,69 @@ export function clearVolcanoStatusCache(): void {
     // aman di lingkungan tanpa localStorage
   }
 }
+
+// ============================================================================
+// Fase 1 LIVE (11 Des 2026) — data tambahan lewat Worker (server-side saja):
+// curah hujan Open-Meteo, zona bahaya MAGMA per koordinat, titik panas FIRMS.
+// Semua tidak pernah me-throw: bila tak terjangkau → null (klien tampil jujur).
+// ============================================================================
+
+/** Respons `GET /api/weather` (Worker → Open-Meteo, puncak Bromo). */
+export interface WeatherLive {
+  mode: 'live';
+  rain_mm_h: number;
+  wind_speed_kmh: number;
+  wind_direction_deg: number;
+  observed_at: string;
+  source: string;
+}
+
+/** Isi `data` respons `GET /api/volcano/location` (MAGMA Geohazard). */
+export interface HazardLocationData {
+  provinsi?: string;
+  kab_kota?: string;
+  volcano?: { namobj?: string; remark?: string; indga?: number };
+  ground_movement?: { unsur?: string };
+  earthquake?: { kelas?: string };
+  tsunami?: unknown;
+}
+
+export interface HazardLocationResponse {
+  success: boolean;
+  mode: string;
+  data?: HazardLocationData;
+  source?: string;
+}
+
+/** Respons `GET /api/firms` (Worker → NASA FIRMS VIIRS SNPP NRT). */
+export interface FirmsLive {
+  mode: 'live';
+  hotspot_count: number;
+  window_days: number;
+  source: string;
+}
+
+async function fetchWorkerJson<T>(path: string, timeoutMs = 8000): Promise<T | null> {
+  try {
+    const res = await fetchWithTimeout(`${WORKER_URL}${path}`, timeoutMs);
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+/** Cuaca puncak live. null = Worker/tak terjangkau → klien pakai label jujur. */
+export function getWeather(): Promise<WeatherLive | null> {
+  return fetchWorkerJson<WeatherLive>('/api/weather');
+}
+
+/** Zona bahaya per koordinat (MAGMA Geohazard Location Awareness). */
+export function getHazardLocation(lat: number, lng: number): Promise<HazardLocationResponse | null> {
+  return fetchWorkerJson<HazardLocationResponse>(`/api/volcano/location?lat=${lat}&lng=${lng}`);
+}
+
+/** Jumlah titik panas FIRMS 3 hari terakhir di sekitar studi kasus. */
+export function getFirmsHotspots(): Promise<FirmsLive | null> {
+  return fetchWorkerJson<FirmsLive>('/api/firms');
+}

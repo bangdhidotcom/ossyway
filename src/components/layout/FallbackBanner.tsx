@@ -1,28 +1,49 @@
-import { TriangleAlert } from 'lucide-react'
+import { Radio, TriangleAlert } from 'lucide-react'
+import { useHazardStore } from '../../state/hazardStore'
 
 /**
- * FallbackBanner — blueprint §3.0: banner status data (§D1, §7.4). Tampil ketika
- * client tidak membawa key LLM/MAGMA. Kopy jujur Fase LIVE (10 Des 2026):
- * bahaya = pratinjau statis (MAGMA menyusul), jalan & titik kumpul = OSM riil.
+ * FallbackBanner — blueprint §3.0: banner status data (§D1, §7.4).
+ * Kopy jujur Fase LIVE (11 Des 2026), mengikuti `volcanoMode` dari store:
+ *  - live : status gunung & laporan aktivitas = MAGMA langsung (PVMBG);
+ *           hujan/angin = Open-Meteo live; titik panas = FIRMS live;
+ *           KRB & sebaran abu = peta statis; jalan & titik kumpul = OSM riil.
+ *  - mock : MAGMA tak terjangkau → cadangan statis (peringatan amber).
  */
 export default function FallbackBanner() {
-  const env = import.meta.env
-  const hasLlm = Boolean(env.VITE_GEMINI_API_KEY || env.VITE_GROQ_API_KEY)
-  const hasMagma = Boolean(env.VITE_MAGMA_APP_ID)
-  if (hasLlm || hasMagma) return null
+  const { volcanoMode, dataAsOf } = useHazardStore()
+
+  if (volcanoMode === 'live') {
+    return (
+      <div role="note" className="w-full border-b border-sky/40 bg-sky/10">
+        <div className="mx-auto flex w-full max-w-page items-center gap-2 px-4 py-1.5 lg:px-6">
+          <Radio aria-hidden size={14} className="shrink-0 text-sky" />
+          <p className="text-caption text-ink">
+            <span className="font-semibold text-sky">Status Langsung MAGMA</span>
+            <span className="text-muted">
+              {' '}
+              — Status gunung &amp; laporan aktivitas live dari MAGMA Indonesia (PVMBG), per{' '}
+              {dataAsOf}; curah hujan Open-Meteo &amp; titik panas FIRMS live; KRB &amp; sebaran
+              abu = peta statis; jalan &amp; titik kumpul = OpenStreetMap riil. Bukan kanal
+              peringatan resmi PVMBG.
+            </span>
+          </p>
+        </div>
+      </div>
+    )
+  }
 
   return (
-    <div
-      role="note"
-      className="w-full border-b border-amber/40 bg-amber/10"
-    >
+    <div role="note" className="w-full border-b border-amber/40 bg-amber/10">
       <div className="mx-auto flex w-full max-w-page items-center gap-2 px-4 py-1.5 lg:px-6">
         <TriangleAlert aria-hidden size={14} className="shrink-0 text-amber" />
         <p className="text-caption text-ink">
-          <span className="font-semibold text-amber">Data Bahaya Pratinjau</span>
-          <span className="text-muted"> — KRB, lahar, abu &amp; status gunung masih statis
-          (integrasi langsung MAGMA API menyusul); jaringan jalan &amp; titik kumpul = data riil
-          OpenStreetMap. Mode Fallback Siaga: panduan tetap tampil otomatis bila koneksi terputus.</span>
+          <span className="font-semibold text-amber">Data Bahaya Cadangan</span>
+          <span className="text-muted">
+            {' '}
+            — Status MAGMA tidak terjangkau, menampilkan cadangan statis (Level III SIAGA,
+            per 11:00 WIB); jaringan jalan &amp; titik kumpul = data riil OpenStreetMap. Mode
+            Fallback Siaga: panduan tetap tampil otomatis bila koneksi terputus.
+          </span>
         </p>
       </div>
     </div>

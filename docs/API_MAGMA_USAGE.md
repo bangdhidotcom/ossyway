@@ -1,52 +1,64 @@
 # Pemanfaatan API MAGMA — OSSYWAY
 
+> **Status: LIVE sejak 11 Desember 2026** — seluruh endpoint di bawah terpetakan dari
+> dokumentasi resmi **"MAGMA - OPEN API v2 (Public)"** (Postman Documenter, PVMBG):
+> <https://documenter.getpostman.com/view/8106830/2sBY4Mu1rW>
+> Tautan dokumentasi diterima dari panitia bersama kredensial (lihat `.env`).
+
 ## Ringkasan Integrasi
 
-API MAGMA digunakan untuk mengambil **status aktivitas gunung api** dan **zona KRB (Kawasan Rawan Bencana)** secara server-side. Data yang diambil:
+OSSYWAY mengambil empat sumber data live, **semuanya server-side** (Cloudflare Worker
+`ossyway-ai-proxy`); browser tidak pernah menyentuh API MAGMA maupun kunci apa pun:
 
-- Status aktivitas: Level (I–IV), label (AMAN/WASPADA/SIAGA/AWAS), ringkasan aktivitas terbaru.
-- Informasi gunung: Nama, kode, koordinat puncak, level saat ini.
-- Zona KRB: Poligon KRB I, II, III (opsional).
+| # | Data | Sumber | Endpoint Worker |
+|---|------|--------|-----------------|
+| 1 | Status aktivitas gunung (level I–IV) + laporan aktivitas harian (VAR) | MAGMA v2 | `GET /api/volcano/status`, `GET /api/volcano/summary` |
+| 2 | Zona bahaya per koordinat (vulkanik, gerakan tanah, gempa, tsunami) | MAGMA Geohazard (tanpa token) | `GET /api/volcano/location?lat&lng` |
+| 3 | Curah hujan & angin puncak | Open-Meteo (tanpa kunci) | `GET /api/weather` |
+| 4 | Jumlah titik panas (anomali termal) | NASA FIRMS VIIRS SNPP NRT | `GET /api/firms` |
 
-**Mengapa Server-Side?**
+Yang **bukan** diambil dari API (tetap jujur ditampilkan sebagai peta statis):
+poligon KRB & sebaran abu — dokumentasi MAGMA v2 tidak menyediakan poligon KRB
+(endpoints `map-layer/layers` mengembalikan `layers: []`), jadi `GET /api/volcano/krb`
+hanya menandai bahwa klien memakai `public/data/krb.geojson`.
 
-Menurut aturan hackathon MAGMA, API **hanya boleh dipanggil dari server-side** (Cloudflare Worker), bukan secara langsung dari browser. Hal ini karena:
-1. Melindungi kredensial (App ID + Secret) dari kebocoran.
-2. Mematuhi rate-limiting yang ditentukan API.
-3. Memungkinkan caching efisien dengan TTL 55 menit.
-
-## Alur Autentikasi
-
-Berikut adalah alur autentikasi yang diimplementasikan sesuai blueprint §5.6.2:
+## Alur Autentikasi (sesuai dokumentasi resmi)
 
 ```
-1. Aplikasi memerlukan data MAGMA
+1. Aplikasi butuh status gunung
        ↓
-2. magmaClient.ts memanggil Worker (WORKER_URL)
+2. magmaClient.ts → GET WORKER_URL/api/volcano/status  (server-side only)
        ↓
-3. Worker memeriksa KV cache: magma_cache:token
+3. Worker cek KV: magma:data:status (cache data 10 menit) → bila ada, selesai
        ↓
-4. Jika token kosong/expired (TTL 55 menit):
-   - POST /login (MAGMA) dengan App ID + Secret
-   - Simpan bearer token ke KV
+4. Worker cek KV: magma:token (bearer). Kosong →
+   POST https://vsi.esdm.go.id/data/api/login/stakeholder
+        ?app_id={UUID}&secret_key={JWT}        ← kredensial di QUERY param
+   → { token, type: "Bearer", days_remaining, expired_at }
+   → token disimpan di KV, TTL = expired_at − 10 menit (dibatasi maks 24 jam)
+   Kegagalan → jeda 10 menit (magma:login:fail) agar kuota 10 gagal/jam tak habis
        ↓
-5. GET /api/volcano/status (MAGMA) dengan header:
-   Authorization: Bearer <token>
+5. GET {base}/api/v2/volcano/list  (Authorization: Bearer <token>)
+   → cari gunung target (MAGMA_VOLCANO=Bromo: ga_code, ga_status, since)
+   GET {base}/api/v2/volcano/var/BRO?page=1  → laporan terakhir (visual + seisme)
        ↓
-6. Worker mengembalikan respons ke aplikasi
+6. Worker kembalikan { status, mode: 'live', data_as_of, source }
        ↓
-7. Respons disimpan di localStorage (TTL 60 menit) oleh magmaClient.ts
+7. magmaClient menyimpannya ke localStorage (TTL 60 menit)
 ```
 
 ### Aturan Rate-Limit & Cache
 
-| Aturan | Nilai |
-|--------|-------|
-| TTL token MAGMA | 55 menit |
-| Frekuensi login maks | 1×/jam |
-| TTL cache klien (localStorage) | 60 menit |
-| Minimum interval polling | 3 detik (tidak di-execute) |
-| Batas permintaan | Sesuai dokumentasi MAGMA |
+| Aturan | Nilai implementasi | Sumber aturan |
+|--------|--------------------|---------------|
+| Login sukses maks | 1×/jam per kredensial (token di-cache ≤24 jam → praktis ≤1×/hari) | dokumentasi resmi |
+| Login gagal maks | 10×/jam — ditahan otomatis 10 menit setelah 1 gagal (`magma:login:fail`) | dokumentasi resmi (429 + `Retry-After`) |
+| TTL token | s.d. `expired_at` − 10 menit, maks 24 jam | dokumentasi resmi |
+| Cache data status di KV | 10 menit (`magma:data:status`) | aturan "cache wajib" |
+| Cache lokasi/cuaca di KV | 10 menit per koordinat (dibulatkan 0.1°) | hemat kuota |
+| Cache FIRMS di KV | 30 menit | FIRMS NRT ~3×/hari |
+| Cache klien (localStorage) | 60 menit | §D2 |
+| Polling | Tidak ada polling di kode; semua fetch on-demand | aturan ≥3 detik |
 
 ## Arsitektur
 
@@ -58,63 +70,79 @@ Berikut adalah alur autentikasi yang diimplementasikan sesuai blueprint §5.6.2:
 │  └─────────────────┘    └────────┬─────────┘                   │
 │                                  │                             │
 └──────────────────────────────────┼─────────────────────────────┘
-                                   │
+                                   │  Bearer token (KV) + cache
                                    ▼
-                      ┌────────────────────────┐
-                      │   API MAGMA Indonesia │
-                      │   & PVMBG              │
-                      └────────────────────────┘
+        ┌──────────────────────────────────────────────┐
+        │  vsi.esdm.go.id/data  (MAGMA OPEN API v2)    │
+        │  + api.open-meteo.com + firms.modaps.nasa.gov│
+        └──────────────────────────────────────────────┘
 ```
 
 ### Komponen Utama
 
-#### src/lib/magmaClient.ts
+#### `src/lib/magmaClient.ts`
+- Memanggil **hanya Worker** (`WORKER_URL`), tidak pernah MAGMA langsung.
+- Cache `localStorage` TTL 60 menit; gagal → cache stale → dataset sintetis (mode `mock`).
+- Fase 1 (11 Des): `getWeather()`, `getHazardLocation(lat,lng)`, `getFirmsHotspots()`.
 
-Klien di sisi klien yang:
-- Memanggil **hanya Worker** melalui `WORKER_URL` (dari env).
-- Mengimplementasikan cache di `localStorage` (TTL 60 menit).
-- Fallback ke dataset sintetis (`syntheticDataset.ts`) bila Worker tidak tersedia.
+#### `workers/ai-proxy.ts`
+- Satu-satunya pemegang secret (`MAGMA_APP_ID`, `MAGMA_SECRET_KEY`, `NASA_FIRMS_API_KEY`,
+  kunci LLM) — semua via `wrangler secret put`, tidak pernah di repo.
+- Token & cache di KV namespace `magma_cache`.
+- Login gagal/429 → backoff; 401 → re-login maks 1×; semua error → mode `mock`
+  (UI tidak pernah mati).
 
-```typescript
-// Base URL Worker (dari environment)
-const WORKER_URL = readWorkerUrl() // default: http://localhost:8787
+## Endpoint Registry (live per 11 Des 2026)
 
-// Endpoint yang dipanggil
-fetch(`${WORKER_URL}/api/volcano/status`)
-```
+| Endpoint Worker | Upstream MAGMA / sumber | Auth | Catatan |
+|-----------------|-------------------------|------|---------|
+| `GET /api/volcano/status` | `GET /api/v2/volcano/list` + `GET /api/v2/volcano/var/:code` | Bearer | `ga_status` 1–4 → `level`; `since`/`tanggal` → `data_as_of`; VAR → `summary` |
+| `GET /api/volcano/summary` | idem (cache sama) | Bearer | narasi VAR saja |
+| `GET /api/volcano/krb` | — (tidak ada endpoint poligon KRB di dokumentasi) | — | menandai klien memakai `public/data/krb.geojson` |
+| `GET /api/volcano/location` | `GET /api/public/geohazard/my-location?lat&lng` | tanpa token | point-in-polygon zona bahaya |
+| `GET /api/weather` | `GET api.open-meteo.com/v1/forecast` | tanpa kunci | puncak Bromo (−7.942, 112.95) |
+| `GET /api/firms` | `GET firms.modaps.eosdis.nasa.gov/api/area/csv/...` | MAP_KEY (secret) | bbox Jawa Timur, 3 hari |
+| `POST /api/ai/probe` | LLM (Gemini → Groq → deterministik) | — | umpan terarah /assistant |
+| `POST /api/ai/answer` | LLM (Gemini → Groq → deterministik) | — | 4 poin panduan |
+| `GET /` | — | — | self-info daftar endpoint |
 
-#### workers/ai-proxy.ts (akan datang)
+Login: `POST /api/login/stakeholder?app_id&secret_key` (query param, tanpa body).
 
-Worker Cloudflare Edge yang:
-- **Satu-satunya pemegang secret** (`MAGMA_APP_ID`, `MAGMA_SECRET_KEY`).
-- Mengelola token bearer di Cloudflare KV namespace (`magma_cache`).
-- Menyediakan endpoint:
-  - `GET /api/volcano/status` — status gunung
-  - `GET /api/volcano/krb` — zona KRB (opsional)
-  - `POST /api/ai/answer` — proxy LLM (opsional)
+## Log Uji Live — 11 Desember 2026
 
-#### Mock Mode (Tanpa Kredensial)
+| Waktu (WIB) | Uji | Hasil |
+|-------------|-----|-------|
+| ~07:34 | Login langsung (diagnosis) | HTTP 200 — `token`, `days_remaining: 2`, `expired_at: 2026-12-13 00:00:00` |
+| 07:49 | `GET /api/volcano/status` (Worker) | `mode:"live"` — **Bromo · LEVEL II (WASPADA)** · laporan VAR 10 Des 2026 (visual + seisme) |
+| ~07:52 | `GET /api/weather` | `mode:"live"` — 0.03 mm/jam, angin 2.2 km/jam (Open-Meteo) |
+| ~07:52 | `GET /api/volcano/location?lat=-7.94&lng=112.95` | `success:true` — JAWA TIMUR/PASURUAN · zona **BROMO** · KRB Gempabumi Menengah · Gerak Tanah Menengah |
+| ~07:57 | `GET /api/firms` | `mode:"live"` — 0 titik panas (3 hari, VIIRS SNPP NRT) |
 
-Bila `MAGMA_APP_ID` kosong di environment, Worker mengembalikan data mock:
-- Status: `syntheticDataset.volcanoStatus`
-- Mode: `'mock'`
-- Source: `'MAGMA Indonesia, PVMBG (studi kasus sintetis)'`
+Catatan implementasi (temuan 11 Des, sudah diperbaiki):
+- Cloudflare KV `expirationTtl` minimum **60 detik** — TTL lock login 10 detik dulu
+  melempar `400` sehingga semua request jatuh ke mode mock.
+- `wrangler kv key put/get` menulis ke penyimpanan **lokal** secara default — wajib
+  `--remote` untuk menyentuh KV produksi.
+- `vsi.esdm.go.id` sesekali membalas `520`/reset pada permintaan pertama dari egress
+  Cloudflare — transien; retry berikutnya normal (backoff 60 detik menangani ini).
 
-## Endpoint Registry
+## Kepatuhan & Aturan
 
-| Endpoint Worker | Path MAGMA | Metode | Parameter | Contoh Respons Mock |
-|-----------------|------------|--------|-----------|---------------------|
-| `GET /api/volcano/status` | `[diisi saat dokumentasi API diterima]` | GET | — | `{ status: { name, level, levelLabel }, mode: 'mock', data_as_of, source }` |
-| `GET /api/volcano/krb` | `[diisi saat dokumentasi API diterima]` | GET | — | `{ type: 'FeatureCollection', features: [...] }` |
-| `POST /api/ai/answer` | — | POST | `{ contextPayload, question }` | `{ decision: [...], aiSource: 'deterministik' }` |
-
-> **Catatan**: Path endpoint MAGMA riil akan diisi setelah dokumentasi API resmi diterima. Registry di atas adalah kontrak stabil; respons mock sudah ditentukan.
+| Aturan | Bukti |
+|--------|-------|
+| API MAGMA hanya server-side | `src/lib/magmaClient.ts` hanya memanggil `WORKER_URL` |
+| Hanya endpoint terdokumentasi (Bagian 5) | Registry di atas 100% dari Postman resmi; endpoint KRB tak-terdokumentasi dihapus 11 Des |
+| Login ≤1×/jam, gagal ≤10×/jam | `loginMagma()` + KV `magma:token` (TTL ≤24 jam) + `magma:login:fail` (jeda 10 menit) |
+| Cache wajib | KV 10/30 menit + localStorage 60 menit |
+| Tidak ada polling <3 detik | Tidak ada `setInterval` fetch di kode |
+| Secret tidak di repo | `wrangler secret put` (4 secret) + `.env` di-gitignore |
+| Atribusi | `src/components/layout/Attribution.tsx` + banner live + docs ini |
+| Disclaimer bukan kanal resmi PVMBG | Banner, guardrail AI, README |
 
 ## Contoh `.env`
 
 ```bash
-# --- API MAGMA (Live mode) ---
-# App ID + Secret MAGMA (diberikan panitia, 1 pasang/tim)
+# --- API MAGMA (Live) — kredensial dari panitia; token = query param login ---
 MAGMA_APP_ID=
 MAGMA_SECRET_KEY=
 
@@ -122,110 +150,42 @@ MAGMA_SECRET_KEY=
 GEMINI_API_KEY=
 GROQ_API_KEY=
 
+# --- NASA FIRMS (MAP_KEY, dipakai Worker /api/firms) ---
+NASA_FIRMS_API_KEY=
+
 # --- Worker (Cloudflare) ---
-WORKER_URL=http://localhost:8787
+WORKER_URL=https://ossyway-ai-proxy.jumpdotcom.workers.dev
 CLOUDFLARE_API_TOKEN=
 CLOUDFLARE_ACCOUNT_ID=
-
-# --- Mock Mode (default) ---
-# Tanpa nilai di atas → Mode Studi Kasus aktif
 ```
 
-### Cara Mengaktifkan Mode Live
+### Cara menguji live
 
-1. Dapatkan kredensial MAGMA dari panitia hackathon.
-2. Salin `.env.example` menjadi `.env`.
-3. Isi nilai:
-   ```bash
-   MAGMA_APP_ID=your_app_id
-   MAGMA_SECRET_KEY=your_secret_key
-   ```
-4. Deploy Worker ke Cloudflare:
-   ```bash
-   npm install -g wrangler
-   wrangler login
-   wrangler deploy
-   ```
-5. Update `WORKER_URL` di `.env` dengan URL Worker yang baru.
+```powershell
+# status live (memakai token KV; login otomatis bila kosong)
+Invoke-WebRequest https://ossyway-ai-proxy.jumpdotcom.workers.dev/api/volcano/status
+```
 
-### Cara Menguji Mode Live
-
-1. Pastikan Worker berjalan (lokal atau Cloudflare).
-2. Jalankan aplikasi:
-   ```bash
-   npm run dev
-   ```
-3. Buka browser, bila berhasil terhubung ke API MAGMA, di header akan muncul status terbaru (bukan "Mode Studi Kasus").
-
-## Kepatuhan & Aturan
-
-Berikut adalah daftar aturan yang dipatuhi:
-
-| Aturan | Bukti File |
-|--------|------------|
-| API MAGMA hanya server-side | `src/lib/magmaClient.ts` — tidak pernah memanggil MAGMA langsung |
-| Bearer token via login | `workers/ai-proxy.ts` — endpoint `/login` → simpan ke KV |
-| Cache token (TTL 55 menit) | `workers/ai-proxy.ts` — KV `magma_cache:token` |
-| Login maks 1×/jam | `workers/ai-proxy.ts` — check expiry token |
-| Jangan polling <3 detik | Tidak ada polling di kode sumber |
-| Secret tidak di repo | `.env` tidak di-commit, hanya `.env.example` |
-| Atribusi MAGMA/PVMBG | `src/components/layout/Attribution.tsx`, `docs/API_MAGMA_USAGE.md` |
-| Disclaimer bukan kanal resmi | `README.md`, setiap layar data |
+Bila kredensial kedaluwarsa, Worker otomatis jatuh ke `mode:'mock'` dan banner aplikasi
+menampilkan **"Data Bahaya Cadangan"** (kopy jujur) — aplikasi tidak pernah gagal muat.
 
 ## Pipeline Data Pendukung
 
 Pipeline GitHub Actions (`ingest-hazard-data.yml`) menyediakan data pendukung:
 
-### Sumber Data Terbuka
-
 | Sumber | Tipe Data | Frekuensi |
 |--------|-----------|-----------|
-| NASA FIRMS | Anomali termal satelit | Setiap 1-3 jam |
-| NASA EONET | Kejadian alam | Setiap 1-3 jam |
-| Open-Meteo | Cuaca (hujan, angin) | Setiap 1-3 jam |
-| OpenStreetMap | Jaringan jalan | Setiap minggu |
+| NASA FIRMS | Anomali termal satelit | via Worker `/api/firms` (30 menit) |
+| Open-Meteo | Cuaca (hujan, angin) | via Worker `/api/weather` (10 menit) |
+| OpenStreetMap | Jaringan jalan | Overpass (mingguan / manual) |
 
-### Workflow
-
-```
-┌─────────────────┐
-│  GitHub Actions │  (cron: setiap 1 jam)
-└────────┬────────┘
-         │
-         ▼
-┌─────────────────────────────────────┐
-│ scripts/pipeline/fetch_hazards.py   │
-│  - Ambil FIRMS, EONET, Open-Meteo   │
-└────────────────┬────────────────────┘
-                 │
-                 ▼
-┌─────────────────────────────────────┐
-│ scripts/pipeline/build_mock_dataset │
-│  - Generate GeoJSON untuk studi kasus│
-│  - Assert konsistensi (8.4 km, 4.2 km, 6.8 km, 3.1 km)│
-└────────────────┬────────────────────┘
-                 │
-                 ▼
-┌─────────────────────────────────────┐
-│ CI Guard (<350 KB)                  │
-│  - scripts/check-geojson-size.mjs   │
-└────────────────┬────────────────────┘
-                 │
-                 ▼
-┌─────────────────────────────────────┐
-│ public/data/*.geojson               │
-│  - Dipakai frontend secara statis   │
-└─────────────────────────────────────┘
-```
-
-### Catatan Penting
-
-- Data MAGMA tetap **sumber utama** untuk status gunung.
-- Data FIRMS/EONET/Open-Meteo **bukan pengganti** MAGMA, melainkan pelengkap.
+- Data MAGMA tetap **sumber utama** untuk status gunung & zona bahaya.
+- CI guard ukuran (`scripts/check-geojson-size.mjs`) tetap berjalan di `npm run build`.
 - Pipeline boleh gagal tanpa menghentikan aplikasi (mode mock tetap berjalan).
 
 ## Referensi
 
-- [MAGMA Indonesia](https://magma.esdm.go.id)
+- [MAGMA Indonesia (VSI ESDM)](https://vsi.esdm.go.id) — base URL API `https://vsi.esdm.go.id/data`
+- [Dokumentasi API resmi — Postman "MAGMA - OPEN API v2 (Public)"](https://documenter.getpostman.com/view/8106830/2sBY4Mu1rW)
 - [PVMBG — Pusat Vulkanologi & Materialografi Bencana Geologi](https://pvmbg.esdm.go.id)
-- Dokumentasi API MAGMA (akan diterima bersama kredensial)
+- [Open-Meteo API](https://open-meteo.com/) · [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/)

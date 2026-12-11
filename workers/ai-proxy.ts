@@ -6,22 +6,31 @@
 // kompetisi Bagian 2 lampiran: permintaan API wajib dari sisi server).
 //
 // Endpoint:
-//   GET  /api/volcano/status   — status aktivitas + level (mock/live)
-//   GET  /api/volcano/summary  — narasi aktivitas terkini
-//   GET  /api/volcano/krb      — poligon KRB (live) / penanda mock
-//   POST /api/ai/probe         — umpan terarah (probe) untuk chat /assistant:
-//                                LLM → deterministik (LOCAL_PROBE, §D4)
-//   POST /api/ai/answer        — LLM enhancer + jawaban probe, urut degrade
-//                                Gemini -> Groq -> Deterministik (§7.4)
-//   GET  /                     — self-info (mode + daftar endpoint)
+//   GET  /api/volcano/status    — status aktivitas + level (mock/live)
+//   GET  /api/volcano/summary   — narasi aktivitas terkini
+//   GET  /api/volcano/krb       — penanda KRB (peta statis di sisi klien)
+//   GET  /api/volcano/location  — zona bahaya per koordinat (Geohazard
+//                                 Location Awareness, tanpa token)
+//   GET  /api/weather           — curah hujan & angin terkini (Open-Meteo)
+//   GET  /api/firms             — jumlah titik panas NASA FIRMS (3 hari)
+//   POST /api/ai/probe          — umpan terarah (probe) untuk chat /assistant:
+//                                 LLM → deterministik (LOCAL_PROBE, §D4)
+//   POST /api/ai/answer         — LLM enhancer + jawaban probe, urut degrade
+//                                 Gemini -> Groq -> Deterministik (§7.4)
+//   GET  /                      — self-info (mode + daftar endpoint)
 //
 // Mock-first (§D1): tanpa MAGMA_APP_ID → mode 'mock' memakai dataset sintetis
 // yang sama dengan sisi klien (single source of truth).
 //
-// Catatan open question (docs/OSSYWAY_OPEN_QUESTIONS.md): path endpoint &
-// bentuk respons MAGMA riil belum diketahui — didistribusikan bersama akses.
-// Registry di bawah adalah KONTRAK; saat dokumen diterima, isi env
-// MAGMA_LOGIN_PATH / MAGMA_STATUS_PATH TANPA mengubah kode maupun UI.
+// Dokumentasi resmi diterima 11 Des 2026 (Postman "MAGMA - OPEN API v2",
+// PVMBG — tautan di .env). Kontrak yang dipakai:
+//   login   POST /api/login/stakeholder?app_id={UUID}&secret_key={JWT}
+//           → {token, type, days_remaining, expired_at}; sukses ≤1×/jam,
+//           gagal ≤10×/jam (429 + Retry-After)
+//   status  GET /api/v2/volcano/list (array: ga_code, ga_nama_gapi, ga_status,
+//           lat/lon/elev, since) + GET /api/v2/volcano/var/:code (laporan)
+//   lokasi  GET /api/public/geohazard/my-location?lat&lng (TANPA token)
+// HANYA endpoint terdokumentasi yang dipanggil (aturan kompetisi Bagian 5).
 // ============================================================================
 import { MOCK_DATA_AS_OF, SYNTHETIC_VOLCANO_STATUS } from '../src/lib/syntheticDataset';
 import { LOCAL_PROBE, normalizeProbe, type ProbeSpec } from '../src/lib/probe';
@@ -43,11 +52,15 @@ export interface Env {
   /** Kunci LLM gratis (opsional — tanpa ini = deterministik). */
   GEMINI_API_KEY?: string;
   GROQ_API_KEY?: string;
+  /** MAP_KEY NASA FIRMS (server-side; dipakai endpoint /api/firms). */
+  NASA_FIRMS_API_KEY?: string;
   /** Kunci FIRMS dipakai pipeline GitHub Actions, bukan Worker ini. */
-  /** Override endpoint MAGMA saat dokumentasi API diterima (open question). */
-  MAGMA_BASE_URL?: string; // default: https://magma.esdm.go.id
-  MAGMA_LOGIN_PATH?: string; // default: /api/auth/login (ISI saat docs datang)
-  MAGMA_STATUS_PATH?: string; // default: /api/volcano/status (ISI saat docs datang)
+  /** Endpoint MAGMA (dokumentasi resmi 11 Des 2026 — diset di wrangler.jsonc). */
+  MAGMA_BASE_URL?: string; // default: https://vsi.esdm.go.id/data
+  MAGMA_LOGIN_PATH?: string; // default: /api/login/stakeholder
+  MAGMA_STATUS_PATH?: string; // default: /api/v2/volcano/list
+  /** Gunung api yang dipantau (dicocokkan ke ga_nama_gapi, case-insensitive). */
+  MAGMA_VOLCANO?: string; // default: Bromo
   /** Batas rate-limit (hormati batas resmi bila docs menyebut angka lain). */
   MAGMA_MAX_PER_MIN?: string; // default 30
   MAGMA_MAX_PER_DAY?: string; // default 1000
@@ -106,13 +119,20 @@ function json(env: Env, request: Request, data: unknown, status = 200): Response
 }
 
 // ---------------------------------------------------------------------------
-// Token MAGMA: cache 55 mnt (< 1 jam), login maksimal 1× per jam per
-// kredensial, anti-double-login via kunci lock, 401 → re-login maks 1×.
+// Token MAGMA (dokumentasi resmi 11 Des 2026):
+//   POST {base}/api/login/stakeholder?app_id={UUID}&secret_key={JWT}
+//   respons: {token, type:"Bearer", days_remaining, expired_at}
+//   Batas resmi: login SUKSES ≤1×/jam, GAGAL ≤10×/jam (429 + Retry-After).
+// Strategi: token di-cache KV sampai menjelang `expired_at` (dibatasi maks
+// 24 jam → praktis ≤1 login/hari); login gagal → jeda 10 menit agar kuota
+// 10 gagal/jam tidak habis; lock anti-stampede; 401 → re-login maks 1×.
 // ---------------------------------------------------------------------------
 const KV_TOKEN = 'magma:token';
 const KV_LOGIN_LOCK = 'magma:login:lock';
-const TOKEN_TTL_S = 55 * 60;
-const LOCK_TTL_S = 10;
+const KV_LOGIN_FAIL = 'magma:login:fail';
+const TOKEN_TTL_S = 55 * 60; // fallback bila expired_at tak terbaca
+const LOGIN_FAIL_TTL_S = 10 * 60;
+const LOCK_TTL_S = 60; // minimum TTL KV = 60 detik (temuan 11 Des)
 
 function num(v: string | undefined, fallback: number): number {
   const n = v ? Number.parseInt(v, 10) : NaN;
@@ -136,17 +156,56 @@ function extractToken(raw: unknown): string | null {
   return null;
 }
 
-async function loginMagma(env: Env): Promise<string | null> {
+/**
+ * Login stakeholder MAGMA — kredensial dikirim sebagai QUERY parameter
+ * persis seperti dokumentasi resmi (bukan body JSON). Mengembalikan token
+ * beserta TTL cache dari `expired_at`.
+ */
+async function loginMagma(env: Env): Promise<{ token: string; ttlS: number } | null> {
   if (!env.MAGMA_APP_ID || !env.MAGMA_SECRET_KEY) return null;
-  const base = env.MAGMA_BASE_URL ?? 'https://magma.esdm.go.id';
-  const path = env.MAGMA_LOGIN_PATH ?? '/api/auth/login';
-  const res = await fetch(`${base}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ appId: env.MAGMA_APP_ID, secret: env.MAGMA_SECRET_KEY }),
-  });
-  if (!res.ok) return null;
-  return extractToken(await res.json());
+  const base = env.MAGMA_BASE_URL ?? 'https://vsi.esdm.go.id/data';
+  const path = env.MAGMA_LOGIN_PATH ?? '/api/login/stakeholder';
+  const url =
+    `${base}${path}?app_id=${encodeURIComponent(env.MAGMA_APP_ID)}` +
+    `&secret_key=${encodeURIComponent(env.MAGMA_SECRET_KEY)}`;
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) {
+      // 401 = kredensial salah · 403 = nonaktif/kedaluwarsa · 429 = batas
+      // tercapai. Jeda sebelum percobaan berikutnya (kuota 10 gagal/jam).
+      const retryAfter = Number.parseInt(res.headers.get('Retry-After') ?? '', 10);
+      const ttl =
+        Number.isFinite(retryAfter) && retryAfter > 0
+          ? Math.min(retryAfter, LOGIN_FAIL_TTL_S)
+          : LOGIN_FAIL_TTL_S;
+      await env.magma_cache.put(KV_LOGIN_FAIL, '1', { expirationTtl: ttl });
+      return null;
+    }
+    const raw = (await res.json()) as Record<string, unknown>;
+    const token = extractToken(raw);
+    if (!token) return null;
+    return { token, ttlS: ttlFromExpiredAt(raw.expired_at) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TTL token dari `expired_at` ("YYYY-MM-DD HH:MM:SS", diasumsikan UTC —
+ * 00:00 UTC = 07:00 WIB) dikurangi jeda aman 10 menit; dibatasi 10 mnt–24 jam
+ * agar login praktis ≤1×/hari (batas resmi 1×/jam jauh terlampaui aman).
+ */
+function ttlFromExpiredAt(expiredAt: unknown): number {
+  if (typeof expiredAt !== 'string') return TOKEN_TTL_S;
+  const s = expiredAt.trim();
+  const iso = s.replace(' ', 'T') + (/[zZ]|[+-]\d{2}:?\d{2}$/.test(s) ? '' : 'Z');
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return TOKEN_TTL_S;
+  const seconds = Math.floor((t - Date.now()) / 1000) - 600;
+  return Math.min(Math.max(seconds, 10 * 60), 24 * 3600);
 }
 
 /**
@@ -156,6 +215,9 @@ async function loginMagma(env: Env): Promise<string | null> {
 async function getBearer(env: Env): Promise<string | null> {
   const cached = await env.magma_cache.get(KV_TOKEN);
   if (cached) return cached;
+
+  // Login gagal baru-baru → jangan bakar kuota 10 gagal/jam; sajikan mock.
+  if (await env.magma_cache.get(KV_LOGIN_FAIL)) return null;
 
   // Lock singkat agar beberapa request serentak tidak dobel login
   // (aturan: login maksimal 1×/jam per kredensial).
@@ -172,9 +234,9 @@ async function getBearer(env: Env): Promise<string | null> {
   await env.magma_cache.put(KV_LOGIN_LOCK, '1', { expirationTtl: LOCK_TTL_S });
 
   try {
-    const token = await loginMagma(env);
-    if (token) await env.magma_cache.put(KV_TOKEN, token, { expirationTtl: TOKEN_TTL_S });
-    return token;
+    const res = await loginMagma(env);
+    if (res) await env.magma_cache.put(KV_TOKEN, res.token, { expirationTtl: res.ttlS });
+    return res?.token ?? null;
   } finally {
     await env.magma_cache.delete(KV_LOGIN_LOCK);
   }
@@ -214,6 +276,7 @@ async function markBackoff(env: Env): Promise<void> {
 // ---------------------------------------------------------------------------
 const KV_STATUS = 'magma:data:status';
 const DATA_TTL_S = 10 * 60;
+const LEVEL_LABELS = ['LEVEL I (NORMAL)', 'LEVEL II (WASPADA)', 'LEVEL III (SIAGA)', 'LEVEL IV (AWAS)'];
 
 function mockStatusBody(): VolcanoStatusBody {
   return {
@@ -224,44 +287,225 @@ function mockStatusBody(): VolcanoStatusBody {
   };
 }
 
-/** Petakan respons MAGMA riil → VolcanoStatus §6.1 (sesuaikan bila docs berbeda). */
-function mapLiveStatus(raw: Record<string, unknown>): VolcanoStatusBody | null {
-  const levelRaw = Number(raw.level ?? raw.status_level ?? raw.warning_level ?? 0);
-  const level = ([1, 2, 3, 4] as const).includes(levelRaw as 1 | 2 | 3 | 4)
-    ? (levelRaw as 1 | 2 | 3 | 4)
-    : null;
-  if (!level) return null;
-  const labels = ['LEVEL I (NORMAL)', 'LEVEL II (WASPADA)', 'LEVEL III (SIAGA)', 'LEVEL IV (AWAS)'];
-  const updated =
-    typeof raw.updated_at === 'string'
-      ? raw.updated_at
-      : typeof raw.last_updated === 'string'
-        ? raw.last_updated
-        : new Date().toISOString();
-  return {
-    status: {
-      name: typeof raw.name === 'string' ? raw.name : SYNTHETIC_VOLCANO_STATUS.name,
-      code: typeof raw.code === 'string' ? raw.code : SYNTHETIC_VOLCANO_STATUS.code,
-      level,
-      levelLabel: labels[level - 1],
-      updated_at: updated,
-      source: 'MAGMA Indonesia, PVMBG',
+/** Bersihkan entitas HTML umum pada narasi laporan MAGMA. */
+function cleanText(v: unknown, max = 400): string {
+  if (typeof v !== 'string') return '';
+  return v
+    .replace(/&deg;/g, '°')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max);
+}
+
+/** Format `data_as_of`: tanggal-saja → "4 Desember 2026"; penuh → + WIB. */
+function formatAsOf(v: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+    const d = new Date(`${v}T00:00:00Z`);
+    if (!Number.isNaN(d.getTime())) {
+      return d.toLocaleDateString('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      });
+    }
+  }
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return v;
+  return `${d.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', hour12: false })} WIB`;
+}
+
+/**
+ * Kumpulkan kandidat gunung dari berbentuk respons yang didokumentasikan:
+ * array flat `/api/v2/volcano/list` (ga_code, ga_nama_gapi, ga_status, since)
+ * ATAU grup level `/list/status{,-date}` (latest[].daftar_gunungapi).
+ */
+function collectCandidates(raw: unknown): Array<Record<string, unknown>> {
+  if (Array.isArray(raw)) return raw as Array<Record<string, unknown>>;
+  if (raw && typeof raw === 'object') {
+    const o = raw as Record<string, unknown>;
+    if (Array.isArray(o.data)) return o.data as Array<Record<string, unknown>>;
+    if (Array.isArray(o.latest)) {
+      const out: Array<Record<string, unknown>> = [];
+      for (const grp of o.latest as Array<Record<string, unknown>>) {
+        const level = Number(grp.level);
+        const list = Array.isArray(grp.daftar_gunungapi) ? grp.daftar_gunungapi : [];
+        for (const item of list) {
+          if (typeof item === 'string') {
+            out.push({ ga_nama_gapi: item, ga_status: level });
+          } else if (item && typeof item === 'object') {
+            const it = item as Record<string, unknown>;
+            out.push({
+              ga_nama_gapi: it.name ?? it.ga_nama_gapi,
+              ga_status: level,
+              since: it.date ?? it.since,
+            });
+          }
+        }
+      }
+      return out;
+    }
+  }
+  return [];
+}
+
+interface LiveVolcano {
+  code: string;
+  name: string;
+  level: 1 | 2 | 3 | 4;
+  since: string;
+}
+
+/**
+ * Teks tanggal dari berbagai bentuk `since` pada respons MAGMA: string
+ * langsung ATAU objek `{ date: "YYYY-MM-DD", ... }` (temuan 11 Des — list v2
+ * memakai objek; String(objek) = "[object Object]"). Kosong bila tak terbaca.
+ */
+function sinceText(v: unknown): string {
+  if (typeof v === 'string') return v.trim();
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    const d = o.date ?? o.tanggal ?? o.updated_at;
+    if (typeof d === 'string') return d.trim();
+  }
+  return '';
+}
+
+/** Cari gunung target (default Bromo) + level 1–4 + tanggal berlaku. */
+function findVolcano(raw: unknown, target: string): LiveVolcano | null {
+  const t = target.trim().toLowerCase();
+  if (!t) return null;
+  for (const item of collectCandidates(raw)) {
+    const name = String(item.ga_nama_gapi ?? item.name ?? item.ga_nama ?? '').trim();
+    if (!name) continue;
+    const lower = name.toLowerCase();
+    if (lower !== t && !lower.includes(t)) continue;
+    const levelRaw = Number(item.ga_status ?? item.status ?? item.level);
+    if (![1, 2, 3, 4].includes(levelRaw)) continue;
+    return {
+      code: String(item.ga_code ?? item.code ?? '').trim(),
+      name,
+      level: levelRaw as 1 | 2 | 3 | 4,
+      since: sinceText(item.since) || sinceText(item.date) || sinceText(item.updated_at),
+    };
+  }
+  return null;
+}
+
+/**
+ * Laporan aktivitas terbaru `GET /api/v2/volcano/var/:code?page=1`
+ * → narasi ringkas (visual + seisme) + tanggal laporan.
+ */
+async function fetchVarSummary(
+  base: string,
+  token: string,
+  code: string,
+): Promise<{ summary: string; tanggal: string } | null> {
+  if (!code) return null;
+  try {
+    const res = await fetch(`${base}/api/v2/volcano/var/${encodeURIComponent(code)}?page=1`, {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return null;
+    const raw = (await res.json()) as Record<string, unknown>;
+    const first = Array.isArray(raw?.data) ? (raw.data as Array<Record<string, unknown>>)[0] : null;
+    const l = first?.laporan_terakhir as Record<string, unknown> | undefined;
+    if (!l) return null;
+    const visual = cleanText((l.visual as Record<string, unknown> | undefined)?.deskripsi, 200);
+    const gempaRaw = (l.gempa as Record<string, unknown> | undefined)?.deskripsi;
+    const gempa = cleanText(Array.isArray(gempaRaw) ? gempaRaw.join(' ') : gempaRaw, 240);
+    const parts: string[] = [];
+    if (visual) parts.push(`Visual: ${visual}`);
+    if (gempa) parts.push(`Seisme: ${gempa}`);
+    const tanggal = cleanText(l.tanggal, 20);
+    return {
       summary:
-        typeof raw.summary === 'string'
-          ? raw.summary
-          : typeof raw.description === 'string'
-            ? raw.description
-            : SYNTHETIC_VOLCANO_STATUS.summary,
+        parts.join(' · ') ||
+        `Laporan aktivitas terbaru${tanggal ? ` ${tanggal}` : ''}. Sumber: MAGMA Indonesia, PVMBG.`,
+      tanggal,
+    };
+  } catch {
+    return null;
+  }
+}
+
+interface LiveResult {
+  body: VolcanoStatusBody | null;
+  /** true = token ditolak (401) → boleh re-login 1×. */
+  unauthorized: boolean;
+}
+
+/**
+ * Ambil status LIVE sesuai dokumentasi 11 Des 2026:
+ * 1) `GET /api/v2/volcano/list` → cari gunung target + level + `since`;
+ * 2) `GET /api/v2/volcano/var/:code` → narasi laporan terakhir (bila gagal,
+ *    narasi fallback dari status itu sendiri — bukan penghalang live).
+ */
+async function fetchLiveStatus(env: Env, token: string): Promise<LiveResult> {
+  const base = env.MAGMA_BASE_URL ?? 'https://vsi.esdm.go.id/data';
+  const path = env.MAGMA_STATUS_PATH ?? '/api/v2/volcano/list';
+  const target = env.MAGMA_VOLCANO ?? 'Bromo';
+
+  let res: Response;
+  try {
+    res = await fetch(`${base}${path}`, {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    return { body: null, unauthorized: false };
+  }
+  if (res.status === 401) return { body: null, unauthorized: true };
+  if (res.status === 429) {
+    await markBackoff(env);
+    return { body: null, unauthorized: false };
+  }
+  if (!res.ok) return { body: null, unauthorized: false };
+
+  let payload: unknown;
+  try {
+    payload = await res.json();
+  } catch {
+    return { body: null, unauthorized: false };
+  }
+  const found = findVolcano(payload, target);
+  if (!found) return { body: null, unauthorized: false };
+
+  const varInfo = await fetchVarSummary(base, token, found.code);
+  const since = varInfo?.tanggal || found.since || '';
+  const levelLabel = LEVEL_LABELS[found.level - 1];
+  const summary =
+    varInfo?.summary ||
+    `Status terkini ${levelLabel}${since ? `, berlaku sejak ${since}` : ''}. Sumber: MAGMA Indonesia, PVMBG.`;
+
+  return {
+    body: {
+      status: {
+        name: found.name,
+        code: found.code || 'BRO',
+        level: found.level,
+        levelLabel,
+        updated_at: since || new Date().toISOString(),
+        source: 'MAGMA Indonesia, PVMBG',
+        summary,
+      },
+      mode: 'live',
+      data_as_of: since ? formatAsOf(since) : formatAsOf(new Date().toISOString()),
+      source: 'MAGMA Indonesia, PVMBG',
     },
-    mode: 'live',
-    data_as_of: new Date(updated).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', hour12: false }) + ' WIB',
-    source: 'MAGMA Indonesia, PVMBG',
+    unauthorized: false,
   };
 }
 
 async function getVolcanoStatus(env: Env): Promise<{ body: VolcanoStatusBody; live: boolean }> {
   // 0) Tanpa kredensial → mock instan (mode default MVP).
-  if (!env.MAGMA_APP_ID || !env.MAGMA_SECRET_KEY) return { body: mockStatusBody(), live: false };
+  if (!env.MAGMA_APP_ID || !env.MAGMA_SECRET_KEY) {
+    return { body: mockStatusBody(), live: false };
+  }
 
   // 1) Cache data (KV) — mengurangi beban API (aturan "cache wajib").
   const cached = await env.magma_cache.get(KV_STATUS);
@@ -279,38 +523,25 @@ async function getVolcanoStatus(env: Env): Promise<{ body: VolcanoStatusBody; li
     return { body: mockStatusBody(), live: false };
   }
 
-  // 3) Panggil API MAGMA dari server dengan bearer token.
-  const base = env.MAGMA_BASE_URL ?? 'https://magma.esdm.go.id';
-  const path = env.MAGMA_STATUS_PATH ?? '/api/volcano/status';
+  // 3) Panggil API MAGMA dari server dengan bearer token (dokumentasi 11 Des).
   let token = await getBearer(env);
   if (!token) return { body: mockStatusBody(), live: false };
 
-  let res = await fetch(`${base}${path}`, {
-    headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
-  });
+  let live = await fetchLiveStatus(env, token);
 
   // 401 → re-login MAKSIMAL 1× lalu retry sekali.
-  if (res.status === 401) {
+  if (live.unauthorized) {
     await env.magma_cache.delete(KV_TOKEN);
     token = await getBearer(env);
     if (!token) return { body: mockStatusBody(), live: false };
-    res = await fetch(`${base}${path}`, {
-      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
-    });
+    live = await fetchLiveStatus(env, token);
   }
 
-  if (res.status === 429) {
-    await markBackoff(env);
-    if (cached) return { body: JSON.parse(cached) as VolcanoStatusBody, live: true };
-    return { body: mockStatusBody(), live: false };
-  }
-  if (!res.ok) return { body: mockStatusBody(), live: false };
+  if (!live.body) return { body: mockStatusBody(), live: false };
 
   try {
-    const mapped = mapLiveStatus((await res.json()) as Record<string, unknown>);
-    if (!mapped) return { body: mockStatusBody(), live: false };
-    await env.magma_cache.put(KV_STATUS, JSON.stringify(mapped), { expirationTtl: DATA_TTL_S });
-    return { body: mapped, live: true };
+    await env.magma_cache.put(KV_STATUS, JSON.stringify(live.body), { expirationTtl: DATA_TTL_S });
+    return { body: live.body, live: true };
   } catch {
     return { body: mockStatusBody(), live: false };
   }
@@ -579,28 +810,153 @@ async function handleSummary(env: Env, request: Request): Promise<Response> {
 }
 
 async function handleKrb(env: Env, request: Request): Promise<Response> {
-  // Poligon KRB riil disajikan dari registry MAGMA saat docs diterima;
-  // pada mode mock, klien memakai public/data/krb.geojson (single source).
-  if (!env.MAGMA_APP_ID) {
-    return json(env, request, {
-      mode: 'mock',
-      geojson: null,
-      note: 'Mode studi kasus — poligon KRB dibaca dari public/data/krb.geojson di sisi klien.',
-      source: 'MAGMA Indonesia, PVMBG',
-    });
+  // Poligon KRB resmi TIDAK tersedia di API MAGMA v2 (dokumentasi 11 Des:
+  // "Workspaces & Layers" mengembalikan `layers: []`; tidak ada endpoint
+  // poligon KRB). Panggilan ke path tak-terdokumentasi DIHAPUS (aturan
+  // Bagian 5). KRB tetap disajikan dari public/data/krb.geojson di klien.
+  return json(env, request, {
+    mode: 'static',
+    geojson: null,
+    note: 'KRB = peta statis public/data/krb.geojson — API MAGMA v2 tidak menyediakan poligon KRB.',
+    source: 'MAGMA Indonesia, PVMBG · peta KRB = kajian statis',
+  });
+}
+
+/**
+ * GET /api/volcano/location?lat=&lng= — proxy "Geohazard Location Awareness"
+ * (`/api/public/geohazard/my-location`, TANPA token menurut dokumentasi).
+ * Browser tidak pernah memanggil MAGMA langsung; cache per koordinat
+ * (dibulatkan 0.1°) 10 menit agar hemat kuota.
+ */
+async function handleLocation(env: Env, request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  const lat = Number.parseFloat(url.searchParams.get('lat') ?? '');
+  const lng = Number.parseFloat(url.searchParams.get('lng') ?? '');
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -11.5 || lat > 6.5 || lng < 94.5 || lng > 141.5) {
+    return json(
+      env,
+      request,
+      { error: 'lat/lng wajib ada dan dalam rentang Indonesia (-11.5..6.5, 94.5..141.5)' },
+      400,
+    );
   }
-  const base = env.MAGMA_BASE_URL ?? 'https://magma.esdm.go.id';
-  const path = '/api/volcano/krb'; // isi ulang dari docs saat diterima
-  const token = await getBearer(env);
-  if (!token) return json(env, request, { mode: 'mock', geojson: null });
+  const key = `magma:data:loc:${lat.toFixed(1)},${lng.toFixed(1)}`;
+  const cached = await env.magma_cache.get(key);
+  if (cached) {
+    try {
+      return json(env, request, JSON.parse(cached));
+    } catch {
+      /* cache korup → lanjut fetch */
+    }
+  }
+  const base = env.MAGMA_BASE_URL ?? 'https://vsi.esdm.go.id/data';
   try {
-    const res = await fetch(`${base}${path}`, {
-      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) return json(env, request, { mode: 'mock', geojson: null });
-    return json(env, request, { mode: 'live', geojson: await res.json() });
+    const res = await fetch(
+      `${base}/api/public/geohazard/my-location?lat=${lat}&lng=${lng}`,
+      { headers: { Accept: 'application/json' } },
+    );
+    if (!res.ok) {
+      return json(env, request, { success: false, mode: 'unavailable' }, 502);
+    }
+    const raw = (await res.json()) as Record<string, unknown>;
+    const body = {
+      success: true,
+      mode: 'live',
+      data: raw && typeof raw === 'object' && 'data' in raw ? raw.data : raw,
+      source: 'MAGMA Indonesia, PVMBG',
+    };
+    await env.magma_cache.put(key, JSON.stringify(body), { expirationTtl: DATA_TTL_S });
+    return json(env, request, body);
   } catch {
-    return json(env, request, { mode: 'mock', geojson: null });
+    return json(env, request, { success: false, mode: 'unavailable' }, 502);
+  }
+}
+
+// Koordinat puncak Gunung Bromo (titik acuan "Curah Hujan Hulu", §3.4).
+const WEATHER_LAT = -7.942;
+const WEATHER_LNG = 112.95;
+
+/**
+ * GET /api/firms — jumlah titik panas (anomali termal) NASA FIRMS VIIRS SNPP
+ * NRT di sekitar studi kasus, lewat proxy resmi NASA (MAP_KEY = secret
+ * Worker). Format area `[W,S,E,N]`, rentang 3 hari. Cache 30 menit.
+ */
+const FIRMS_BBOX = '111.5,-9.0,114.5,-6.5'; // Jawa Timur sekitar Gunung Bromo
+
+async function handleFirms(env: Env, request: Request): Promise<Response> {
+  const key = env.NASA_FIRMS_API_KEY;
+  if (!key) return json(env, request, { mode: 'unavailable' }, 503);
+  const cached = await env.magma_cache.get('magma:data:firms');
+  if (cached) {
+    try {
+      return json(env, request, JSON.parse(cached));
+    } catch {
+      /* cache korup → lanjut fetch */
+    }
+  }
+  const days = 3;
+  const date = new Date().toISOString().slice(0, 10);
+  try {
+    const res = await fetch(
+      `https://firms.modaps.eosdis.nasa.gov/api/area/csv/${key}/VIIRS_SNPP_NRT/${FIRMS_BBOX}/${days}/${date}`,
+      { headers: { Accept: 'text/csv' } },
+    );
+    if (!res.ok) return json(env, request, { mode: 'unavailable' }, 502);
+    const lines = (await res.text())
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+    // Header CSV wajib di baris pertama; selebihnya = pesan error NASA.
+    if (lines.length === 0 || !lines[0].startsWith('latitude,')) {
+      return json(env, request, { mode: 'unavailable' }, 502);
+    }
+    const body = {
+      mode: 'live',
+      hotspot_count: Math.max(0, lines.length - 1),
+      window_days: days,
+      source: 'NASA FIRMS (VIIRS SNPP NRT)',
+    };
+    await env.magma_cache.put('magma:data:firms', JSON.stringify(body), { expirationTtl: 30 * 60 });
+    return json(env, request, body);
+  } catch {
+    return json(env, request, { mode: 'unavailable' }, 502);
+  }
+}
+
+/**
+ * GET /api/weather — curah hujan & angin terkini di puncak dari Open-Meteo
+ * (API terbuka tanpa kunci; tetap dilayani server-side). Cache 10 menit.
+ */
+async function handleWeather(env: Env, request: Request): Promise<Response> {
+  const cached = await env.magma_cache.get('magma:data:weather');
+  if (cached) {
+    try {
+      return json(env, request, JSON.parse(cached));
+    } catch {
+      /* cache korup → lanjut fetch */
+    }
+  }
+  try {
+    const res = await fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${WEATHER_LAT}&longitude=${WEATHER_LNG}` +
+        '&current=precipitation,rain,wind_speed_10m,wind_direction_10m&timezone=Asia%2FJakarta',
+      { headers: { Accept: 'application/json' } },
+    );
+    if (!res.ok) return json(env, request, { mode: 'unavailable' }, 502);
+    const raw = (await res.json()) as Record<string, Record<string, unknown>>;
+    const cur = raw.current ?? {};
+    const body = {
+      mode: 'live',
+      rain_mm_h: Number(cur.precipitation ?? cur.rain ?? 0),
+      wind_speed_kmh: Number(cur.wind_speed_10m ?? 0),
+      wind_direction_deg: Number(cur.wind_direction_10m ?? 0),
+      observed_at: String(cur.time ?? ''),
+      source: 'Open-Meteo · koordinat puncak Gunung Bromo',
+    };
+    await env.magma_cache.put('magma:data:weather', JSON.stringify(body), { expirationTtl: DATA_TTL_S });
+    return json(env, request, body);
+  } catch {
+    return json(env, request, { mode: 'unavailable' }, 502);
   }
 }
 
@@ -622,6 +978,9 @@ export default {
             'GET /api/volcano/status',
             'GET /api/volcano/summary',
             'GET /api/volcano/krb',
+            'GET /api/volcano/location',
+            'GET /api/weather',
+            'GET /api/firms',
             'POST /api/ai/probe',
             'POST /api/ai/answer',
           ],
@@ -636,6 +995,15 @@ export default {
       }
       if (url.pathname === '/api/volcano/krb' && request.method === 'GET') {
         return await handleKrb(env, request);
+      }
+      if (url.pathname === '/api/volcano/location' && request.method === 'GET') {
+        return await handleLocation(env, request);
+      }
+      if (url.pathname === '/api/weather' && request.method === 'GET') {
+        return await handleWeather(env, request);
+      }
+      if (url.pathname === '/api/firms' && request.method === 'GET') {
+        return await handleFirms(env, request);
       }
       if (url.pathname === '/api/ai/probe' && request.method === 'POST') {
         return await handleProbe(env, request);

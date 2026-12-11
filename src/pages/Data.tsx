@@ -3,6 +3,8 @@ import Panel from '../components/common/Panel'
 import Card from '../components/common/Card'
 import { useHazardStore } from '../state/hazardStore'
 import { SYNTHETIC_TELEMETRY, SYNTHETIC_WEATHER } from '../lib/syntheticDataset'
+import { getWeather, getFirmsHotspots, getHazardLocation } from '../lib/magmaClient'
+import type { WeatherLive, FirmsLive, HazardLocationResponse } from '../lib/magmaClient'
 import type { TelemetryLog } from '../lib/types'
 
 /**
@@ -10,8 +12,13 @@ import type { TelemetryLog } from '../lib/types'
  * Telemetri dari `TelemetryLog[]`, ukuran GeoJSON dari `public/data/manifest.json`,
  * status gunung dari store (mock/live §D1). Baris pipeline diformat agar PERSIS
  * mockup §3.4 sekaligus mencerminkan status [OK]/[STALE]/[ERROR] sebenarnya.
+ * Fase 1 LIVE (11 Des 2026): curah hujan (Open-Meteo), titik panas (NASA FIRMS)
+ * dan zona bahaya (MAGMA Geohazard) diambil lewat Worker — bila tak terjangkau,
+ * baris jujur jatuh ke label pratinjau (bukan angka karangan).
  */
 const MANIFEST_URL = '/data/manifest.json'
+// Titik acuan zona bahaya = puncak Gunung Bromo (koordinat sama dgn Worker).
+const STUDY_POINT = { lat: -7.942, lng: 112.95 }
 
 /** Label awalan baris pipeline — mockup §3.4 memakai nama sumber gabungan. */
 const PIPELINE_PREFIX: Record<string, string> = {
@@ -22,9 +29,11 @@ const PIPELINE_PREFIX: Record<string, string> = {
 
 function pipelineRow(t: TelemetryLog): string {
   const prefix = PIPELINE_PREFIX[t.layer] ?? t.source
-  // 'Versi …' & 'Pratinjau …' = label berdiri sendiri (bukan "Sinkron <…>")
+  // 'Versi …', 'Pratinjau …' & 'Live …' = label berdiri sendiri (bukan "Sinkron <…>")
   const when =
-    t.last_sync.startsWith('Versi') || t.last_sync.startsWith('Pratinjau')
+    t.last_sync.startsWith('Versi') ||
+    t.last_sync.startsWith('Pratinjau') ||
+    t.last_sync.startsWith('Live')
       ? t.last_sync
       : `Sinkron ${t.last_sync}`
   return `${prefix}: ${when} [${t.status}]`
@@ -41,6 +50,10 @@ export default function Data() {
   const store = useHazardStore()
   const [manifest, setManifest] = useState<ManifestShape | null>(null)
   const [manifestMissing, setManifestMissing] = useState(false)
+  const [weather, setWeather] = useState<WeatherLive | null>(null)
+  const [firms, setFirms] = useState<FirmsLive | null>(null)
+  const [hazardLoc, setHazardLoc] = useState<HazardLocationResponse | null>(null)
+  const [locLoaded, setLocLoaded] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -59,8 +72,53 @@ export default function Data() {
     }
   }, [])
 
-  const telemetry = SYNTHETIC_TELEMETRY
+  // Data live Fase 1 (11 Des): cuaca puncak + titik panas FIRMS + zona bahaya
+  // titik studi — semuanya lewat Worker (server-side). Gagal → null (label jujur).
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([
+      getWeather(),
+      getFirmsHotspots(),
+      getHazardLocation(STUDY_POINT.lat, STUDY_POINT.lng),
+    ]).then(([w, f, h]) => {
+      if (cancelled) return
+      if (w) setWeather(w)
+      if (f) setFirms(f)
+      if (h) setHazardLoc(h)
+      setLocLoaded(true)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // Pipeline: baris FIRMS & hujan naik ke [OK] live bila data terbaru diterima.
+  const telemetry = SYNTHETIC_TELEMETRY.map((t) => {
+    if (t.layer === 'Anomali Termal Satelit' && firms) {
+      return {
+        ...t,
+        last_sync: `Live ${firms.window_days} hari terakhir (VIIRS SNPP NRT)`,
+        status: 'OK' as const,
+      }
+    }
+    if (t.layer === 'Curah Hujan Hulu' && weather) {
+      return {
+        ...t,
+        last_sync: `Live ${weather.observed_at.slice(11, 16)} WIB ${weather.observed_at.slice(0, 10)} (Open-Meteo)`,
+        status: 'OK' as const,
+      }
+    }
+    return t
+  })
   const sizeEntries = manifest?.sizes ? Object.entries(manifest.sizes) : []
+
+  const volcano = hazardLoc?.data?.volcano
+  const quakeKelas = hazardLoc?.data?.earthquake?.kelas?.replace('Kawasan Rawan Bencana ', '')
+  const zoneLabel = volcano
+    ? `${volcano.namobj ?? '?'} · Gempa ${quakeKelas ?? '—'} · Gerak Tanah ${hazardLoc?.data?.ground_movement?.unsur ?? '—'}`
+    : locLoaded
+      ? 'Tidak tersedia'
+      : 'Memuat…'
 
   return (
     <div className="flex flex-1 flex-col gap-4 py-4 lg:py-6">
@@ -79,14 +137,24 @@ export default function Data() {
           <dl className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-3">
               <dt className="text-caption text-muted">Anomali Termal Satelit</dt>
-              {/* Angka FIRMS = nilai pratinjau (bukan stream live — API key siap, Fase 1) */}
-              <dd className="font-mono text-sm font-semibold text-sky">2 Titik (NASA FIRMS · pratinjau)</dd>
+              {/* Live = hitungan FIRMS dari Worker; gagal = label pratinjau jujur */}
+              <dd className="font-mono text-sm font-semibold text-sky">
+                {firms
+                  ? `${firms.hotspot_count} Titik (NASA FIRMS · live ${firms.window_days} hari)`
+                  : '2 Titik (NASA FIRMS · pratinjau)'}
+              </dd>
             </div>
             <div className="flex items-center justify-between gap-3">
               <dt className="text-caption text-muted">Curah Hujan Hulu</dt>
               <dd className="font-mono text-sm font-semibold text-sky">
-                {SYNTHETIC_WEATHER.summit_rain_mm_h} mm/jam (pratinjau)
+                {weather
+                  ? `${weather.rain_mm_h} mm/jam · angin ${weather.wind_speed_kmh} km/jam (Open-Meteo · live)`
+                  : `${SYNTHETIC_WEATHER.summit_rain_mm_h} mm/jam (pratinjau)`}
               </dd>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-caption text-muted">Zona Bahaya Lokasi</dt>
+              <dd className="font-mono text-sm font-semibold text-sky">{zoneLabel}</dd>
             </div>
           </dl>
         </Panel>

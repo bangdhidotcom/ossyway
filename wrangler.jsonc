@@ -23,12 +23,13 @@
       "preview_id": "c55abd961fca42159451761eb410865f"
     }
   ],
-  // Variabel publik AMAN (bukan secret). Endpoint MAGMA riil menyusul saat
-  // dokumentasi API diterima — kosongkan = pakai default di ai-proxy.ts.
+  // Variabel publik AMAN (bukan secret). Nilai sesuai dokumentasi resmi
+  // "MAGMA - OPEN API v2" (Postman, diterima 11 Des 2026 — lihat .env).
   "vars": {
-    "MAGMA_BASE_URL": "https://magma.esdm.go.id",
-    "MAGMA_LOGIN_PATH": "",
-    "MAGMA_STATUS_PATH": "",
+    "MAGMA_BASE_URL": "https://vsi.esdm.go.id/data",
+    "MAGMA_LOGIN_PATH": "/api/login/stakeholder",
+    "MAGMA_STATUS_PATH": "/api/v2/volcano/list",
+    "MAGMA_VOLCANO": "Bromo",
     "CORS_ORIGIN": "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,https://ossyway.pages.dev"
   }
 }

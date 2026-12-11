@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
+import { useHazardStore } from '../../state/hazardStore'
 
 /**
  * StatusBar — blueprint §3.0: timestamp sinkron + ukuran GeoJSON + status pipeline.
- * Sumber data: `public/data/manifest.json` (Lane D, §6.2). Selama manifest belum
- * tersedia, tampil angka mockup konsisten §6.3 (mode studi kasus, §D1).
+ * Sumber data: `public/data/manifest.json` (Lane D, §6.2) + status MAGMA live
+ * dari store (Fase 1, 11 Des 2026). Tanpa manifest → label jujur §6.3 (§D1).
  */
 export interface StatusBarProps {
   /** Dipaksa dari luar (mis. dari store Lane A/C); default = hasil fetch manifest. */
@@ -36,6 +37,7 @@ export default function StatusBar({
   geojsonKb,
   pipelineStatus,
 }: StatusBarProps) {
+  const store = useHazardStore()
   const [manifest, setManifest] = useState<ManifestShape | null>(null)
   const [manifestMissing, setManifestMissing] = useState(false)
 
@@ -67,7 +69,16 @@ export default function StatusBar({
           ? '< 350 KB'
           : 'memuat…'
   const manifestSyncedAt = manifest?.updated_at ? formatWib(manifest.updated_at) : ''
-  const pipeline = pipelineStatus ?? (manifestSyncedAt ? `Sinkron ${manifestSyncedAt}` : MOCK_PIPELINE)
+  // Fase LIVE (11 Des): pipeline menampilkan status MAGMA live bila Worker
+  // berhasil mengambil data; selain itu label jujur (Sinkron manifest / pratinjau).
+  const magmaLive = store.volcanoMode === 'live'
+  const pipeline =
+    pipelineStatus ??
+    (magmaLive
+      ? `MAGMA live · per ${store.dataAsOf}`
+      : manifestSyncedAt
+        ? `Sinkron ${manifestSyncedAt}`
+        : MOCK_PIPELINE)
 
   return (
     <footer
