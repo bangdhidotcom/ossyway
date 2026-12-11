@@ -37,5 +37,8 @@
   },
   "allowScripts": {
     "esbuild": true
+  },
+  "overrides": {
+    "tar": "^8.1.7"
   }
 }
