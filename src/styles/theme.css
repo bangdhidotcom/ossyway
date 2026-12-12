@@ -46,6 +46,11 @@ html {
   --sky-blue: #38BDF8;         /* Kontur topografi, indikator cuaca/angin, vektor rute awal, garis vektor logo */
   --hazard-yellow: #FACC15;    /* Tombol aksi darurat utama, penanda posisi user, simpul tujuan logo, garis atas banner */
   --amber-alert: #F59E0B;      /* Koridor lahar & sektor abu tingkat sedang, simpul/vektor warning */
+  /* Varian GARIS peta (permintaan 12 Des): amber lebih terang agar kontras
+     non-teks terhadap basemap OSM terang mencapai ≥3:1 (WCAG 1.4.11).
+     Dipakai khusus garis lahar/abu + swatch legenda; token di atas tidak
+     diubah agar badge/warning tetap konsisten dengan blueprint §4.1. */
+  --amber-line: #FBBF24;
   --critical-red: #EF4444;     /* Zona bahaya tinggi / segmen terblokir (aksen terbatas) */
   --text-primary: #F8FAFC;     /* Teks utama (kontras tinggi) */
   --text-secondary: #94A3B8;   /* Metadata, timestamp, label sekunder */

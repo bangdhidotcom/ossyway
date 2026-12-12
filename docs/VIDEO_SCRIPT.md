@@ -8,8 +8,9 @@ Rekam layar penuh 1440×900 (atau 1280×720), tanpa suara (subtitle teks cukup).
 ## A. Pembuka — Peta Koridor (±25 dtk)
 
 1. Buka `https://ossyway.pages.dev` → splash "Memuat jaringan peta…" → peta muncul.
-2. Tunjukkan banner biru **"Status Langsung MAGMA"** (status live per 10 Des 2026) + StatusBar
-   "MAGMA live · per …" + atribusi `Sumber: MAGMA Indonesia, PVMBG · bukan kanal peringatan resmi PVMBG`.
+2. Tunjukkan banner biru **"Status Langsung MAGMA"** (status live per 11 Des 2026) + StatusBar
+   `"Diperbarui 11 Desember 2026 · diambil <jam> WIB"` (kesegaran data live, bukan jam pipeline)
+   + atribusi `Sumber: MAGMA Indonesia, PVMBG · bukan kanal peringatan resmi PVMBG`.
 3. Arahkan kursor ke lapisan: KRB I–III, sektor abu, koridor lahar (LayerLegend).
 4. Zoom/pan sedikit — tunjukkan jaringan jalan OSM nyata (bukan garis karangan).
    *Subtitle*: "Jaringan jalan 1.672 km & 6 titik kumpul dari OpenStreetMap — riil."
@@ -41,6 +42,11 @@ Rekam layar penuh 1440×900 (atau 1280×720), tanpa suara (subtitle teks cukup).
    Ngadirejo, Wonokerto, Cemorotigo) dengan **elevasi nyata** (1.584–2.104 mdpl) + ETA.
 2. Pakai filter **Maks Jarak** dan **Akses Ambulans** → daftar tersaring.
    *Subtitle*: "Nama & koordinat OSM, elevasi Open-Meteo, jarak = Haversine."
+3. Klik **"Tampilkan di peta"** pada salah satu kartu → peta kembali ke `/` dan
+   membungkus **garis putus-putus kuning** dari posisi Anda ke titik kumpul itu
+   (zoom pas), tombol **"Reset ke rute pilihan"** muncul di pojok kiri atas peta.
+   Klik Reset → garis hilang, peta kembali membungkus rute pilihan.
+   *Subtitle*: "Zoom pas ke tujuan — satu ketuk untuk kembali ke rute pilihan."
 
 ## E. Transparansi Data (±15 dtk)
 
@@ -59,6 +65,8 @@ Rekam layar penuh 1440×900 (atau 1280×720), tanpa suara (subtitle teks cukup).
 
 1. Di tab **Lokasi**: tunjukkan badge lokasi aktif (`IP · Surabaya…` / `GPS`) + tombol
    GPS/IP + **riwayat lokasi** (untuk posko).
+   *Klik tombol **IP** → peta ikut terbang ke titik terbaru (badge + jarak dari puncak berubah).*
+   *Subtitle*: "GPS/IP/riwayat — peta selalu mengikuti posisi terbaru Anda."
 2. Klik area **Merapi** → peta terbang ke puncak Merapi, jaringan jalan & titik kumpul
    berganti (panel "memuat…" sebentar). *Subtitle*: "4 area graph OSM: Bromo, Merapi,
    Semeru, Sinabung — rute ikut lokasi aktif."

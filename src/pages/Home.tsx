@@ -114,13 +114,17 @@ export default function Home() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+    <div className="flex flex-col lg:min-h-0 lg:flex-1 lg:flex-row">
       {/* Kanvas peta — layer KRB/abu/lahar/rute/blokir/laporan (§3.1).
           absolute inset-0: h-full murni tidak resolve terhadap parent flex
           (height ikut content → 0/2px di mobile); inset-0 memaksa tinggi
-          = tinggi wrapper flex. min-h max(320px,60vh): peta mobile cukup
-          tinggi agar overlay legenda tidak menutupi separuh kanvas. */}
-      <div className="relative min-h-[max(320px,60vh)] flex-1 lg:min-h-[320px]">
+          = tinggi wrapper flex.
+          MOBILE (permintaan 12 Des #1): tinggi peta DIBATASI ~44vh (min 240px)
+          supaya panel ringkasan di bawahnya ikut terlihat dan halaman bisa
+          di-scroll dari area konten — sebelumnya peta menempel ke header/footer
+          sehingga geser justru menggeser kanvas peta.
+          DESKTOP: peta mengisi tinggi tersedia (lg:min-h-[320px]). */}
+      <div className="relative h-[44vh] min-h-[240px] lg:h-auto lg:min-h-[320px] lg:flex-1">
         <div className="absolute inset-0">
           <HazardMap className="h-full w-full" />
         </div>
@@ -141,13 +145,13 @@ export default function Home() {
               {store.distanceToSummitKm} km dari puncak
             </span>
           }
-          className="min-h-0 flex-1"
+          className="lg:min-h-0 lg:flex-1 lg:overflow-hidden"
         >
           {/* Tab bar — segmented control di dalam kotak */}
           <div
             role="tablist"
             aria-label="Bagian ringkasan lokasi"
-            className="flex gap-1 rounded-card border border-line bg-obsidian p-1"
+            className="flex shrink-0 gap-1 rounded-card border border-line bg-obsidian p-1"
           >
             {(
               [
@@ -182,7 +186,7 @@ export default function Home() {
             id="ringkasan-panel-lokasi"
             aria-labelledby="ringkasan-tab-lokasi"
             hidden={tab !== 'lokasi'}
-            className="flex flex-col gap-4"
+            className="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pr-0.5"
           >
             {/* Kontrol lokasi aktif (12 Des): sumber + GPS/IP + riwayat */}
             <div className="flex flex-col gap-2">
@@ -196,10 +200,10 @@ export default function Home() {
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <Button variant="ghost" size="sm" iconLeft={Crosshair} onClick={() => void store.useGps()}>
+                <Button variant="ghost" size="sm" iconLeft={Crosshair} onClick={() => void store.useGps(true)}>
                   GPS
                 </Button>
-                <Button variant="ghost" size="sm" iconLeft={Globe} onClick={() => void store.useIp()}>
+                <Button variant="ghost" size="sm" iconLeft={Globe} onClick={() => void store.useIp(true)}>
                   IP
                 </Button>
               </div>
@@ -299,7 +303,7 @@ export default function Home() {
                     <li key={h.at}>
                       <button
                         type="button"
-                        onClick={() => store.setUserLocation(h.coords, h.source, h.label ?? undefined)}
+                        onClick={() => store.setUserLocation(h.coords, h.source, h.label ?? undefined, true)}
                         className="flex w-full items-center justify-between gap-2 rounded-card border border-line bg-obsidian px-2.5 py-1.5 text-left transition-colors hover:border-sky/40"
                       >
                         <span className="truncate font-mono text-caption text-ink">
@@ -364,7 +368,7 @@ export default function Home() {
             id="ringkasan-panel-kumpul"
             aria-labelledby="ringkasan-tab-kumpul"
             hidden={tab !== 'kumpul'}
-            className="flex flex-col gap-3"
+            className="flex flex-col gap-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pr-0.5"
           >
             <section aria-label="Opsi titik kumpul terdekat" className="flex flex-col gap-3">
               <h3 className="text-caption font-semibold tracking-wide text-muted">
@@ -418,7 +422,7 @@ export default function Home() {
             id="ringkasan-panel-sumber"
             aria-labelledby="ringkasan-tab-sumber"
             hidden={tab !== 'sumber'}
-            className="flex flex-col gap-3"
+            className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pr-0.5"
           >
             {/* Atribusi wajib §3.1 + disclaimer laporan §3.1 v1.1 */}
             <Attribution diperbarui={store.dataAsOf} />

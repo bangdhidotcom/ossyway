@@ -189,11 +189,18 @@ export interface DecisionCardData {
   aiSource: 'gemini' | 'groq' | 'deterministik' | 'fallback';
 }
 
-/** Target fokus peta (flyTo) — dipakai tombol per poin DecisionCard & param `?focus=`. */
+/** Target fokus peta — dipakai tombol per poin DecisionCard & param `?focus=`. */
 export interface MapFocus {
   center: [number, number]; // [lng, lat]
   zoom: number;
   label?: string;
+  /**
+   * Bila ada, peta MEMBUKUKAN (fitBounds) kotak ini alih-alih flyTo `center`
+   * — dipakai agar rute panjang + posisi terbaru user terlihat sekaligus
+   * (permintaan 12 Des: "zoom pas" untuk rute pilihan & tujuan).
+   * Format: [barat-laut, tenggara] = [lng,lat] [lng,lat].
+   */
+  bounds?: [[number, number], [number, number]];
 }
 
 export interface TelemetryLog {

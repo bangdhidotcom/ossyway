@@ -58,8 +58,21 @@ export default function StatusBar({
     }
   }, [])
 
-  const rawTimestamp = dataAsOf ?? manifest?.updated_at
-  const timestamp = rawTimestamp ? (dataAsOf ? dataAsOf : formatWib(rawTimestamp)) : MOCK_DATA_AS_OF
+  // Label "Diperbarui" = KESEGARAN DATA, bukan jam pipeline beku:
+  //  - live  → `dataAsOf` dari Worker (mis. "11 Desember 2026") + jam ambil
+  //            terakhir (`statusFetchedAt`) supaya terlihat kapan benar-benar
+  //            diambil dari MAGMA;
+  //  - mock  → waktu sinkron manifest (dihasilkan pipeline saat jalan).
+  // Permintaan 12 Des: jangan menampilkan jam statis manifest sebagai "Diperbarui".
+  const magmaLive = store.volcanoMode === 'live'
+  const fetchedAt = store.statusFetchedAt ? formatWib(new Date(store.statusFetchedAt).toISOString()) : ''
+  const timestamp = dataAsOf
+    ? dataAsOf
+    : magmaLive
+      ? store.dataAsOf + (fetchedAt ? ` · diambil ${fetchedAt}` : '')
+      : manifest?.updated_at
+        ? formatWib(manifest.updated_at)
+        : MOCK_DATA_AS_OF
   const sizeLabel =
     geojsonKb != null
       ? `${geojsonKb} KB`
@@ -71,7 +84,6 @@ export default function StatusBar({
   const manifestSyncedAt = manifest?.updated_at ? formatWib(manifest.updated_at) : ''
   // Fase LIVE (11 Des): pipeline menampilkan status MAGMA live bila Worker
   // berhasil mengambil data; selain itu label jujur (Sinkron manifest / pratinjau).
-  const magmaLive = store.volcanoMode === 'live'
   const pipeline =
     pipelineStatus ??
     (magmaLive

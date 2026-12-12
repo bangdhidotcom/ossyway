@@ -1,3 +1,4 @@
+import { RotateCcw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import maplibregl from 'maplibre-gl'
@@ -39,6 +40,10 @@ const C = {
   sky: '#38BDF8',
   hazard: '#FACC15',
   amber: '#F59E0B',
+  /** Amber GARIS (lebih terang) — kontras non-teks ≥3:1 di atas basemap. */
+  amberLine: '#FBBF24',
+  /** Sky lebih terang untuk rute alternatif — kontras naik dari 2,2:1 → ~2,9:1. */
+  skyLine: '#7DD3FC',
   critical: '#EF4444',
   ink: '#F8FAFC',
   muted: '#94A3B8',
@@ -114,6 +119,7 @@ export default function HazardMap({ className, center = VOLCANO_CENTER, zoom = V
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const popupRef = useRef<maplibregl.Popup | null>(null)
+  const focusPopupRef = useRef<maplibregl.Popup | null>(null)
   const hoverPopupRef = useRef<maplibregl.Popup | null>(null)
   const storeRef = useRef(store)
   storeRef.current = store // handler peta selalu baca state terbaru
@@ -211,6 +217,24 @@ export default function HazardMap({ className, center = VOLCANO_CENTER, zoom = V
     [store.userLocation],
   )
 
+  // --- Fokus garis "posisi Anda → titik kumpul" (permintaan 12 Des #7) ----
+  // Aktif hanya saat `store.mapFocus` diisi tombol "Tampilkan di peta";
+  // dihapus (tombol Reset) → garis hilang dan peta kembali ke rute pilihan.
+  const focusFc = useMemo<FeatureCollection>(() => {
+    const f = store.mapFocus
+    if (!f) return EMPTY_FC
+    return {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          properties: { label: f.label, shelterId: f.shelterId ?? '' },
+          geometry: { type: 'LineString', coordinates: [store.userLocation, f.to] },
+        },
+      ],
+    }
+  }, [store.mapFocus, store.userLocation])
+
   const reportsFc = useMemo<FeatureCollection<Point>>(() => ({
     type: 'FeatureCollection',
     features: store.fieldReports.map((r) => ({
@@ -303,23 +327,33 @@ export default function HazardMap({ className, center = VOLCANO_CENTER, zoom = V
         },
       })
 
-      // Sektor abu (amber, garis putus-putus §4.1)
+      // Sektor abu (amber, garis putus-putus §4.1) — casing gelap agar tetap
+      // terbaca di atas basemap OSM terang (permintaan 12 Des: kontras).
       map.addLayer({ id: 'ash-fill', type: 'fill', source: 'ash', paint: { 'fill-color': C.amber, 'fill-opacity': 0.1 } })
       map.addLayer({
+        id: 'ash-casing', type: 'line', source: 'ash',
+        paint: { 'line-color': C.obsidian, 'line-width': 5, 'line-dasharray': [4, 3], 'line-opacity': 1 },
+      })
+      map.addLayer({
         id: 'ash-line', type: 'line', source: 'ash',
-        paint: { 'line-color': C.amber, 'line-width': 1.5, 'line-dasharray': [4, 3], 'line-opacity': 0.85 },
+        paint: { 'line-color': C.amberLine, 'line-width': 2.5, 'line-dasharray': [4, 3], 'line-opacity': 1 },
       })
 
-      // Koridor lahar: buffer + garis utama (amber pekat)
+      // Koridor lahar: buffer + garis utama (amber pekat) + casing gelap
       map.addLayer({
         id: 'lahar-buffer-fill', type: 'fill', source: 'lahar',
         filter: ['==', ['geometry-type'], 'Polygon'],
         paint: { 'fill-color': C.amber, 'fill-opacity': 0.12 },
       })
       map.addLayer({
+        id: 'lahar-casing', type: 'line', source: 'lahar',
+        filter: ['==', ['geometry-type'], 'LineString'],
+        paint: { 'line-color': C.obsidian, 'line-width': 7.5, 'line-opacity': 1 },
+      })
+      map.addLayer({
         id: 'lahar-line', type: 'line', source: 'lahar',
         filter: ['==', ['geometry-type'], 'LineString'],
-        paint: { 'line-color': C.amber, 'line-width': 3, 'line-opacity': 0.95 },
+        paint: { 'line-color': C.amberLine, 'line-width': 4, 'line-opacity': 1 },
       })
 
       // Jalan: casing + garis; segmen blokir merah putus (§4.1)
@@ -348,16 +382,46 @@ export default function HazardMap({ className, center = VOLCANO_CENTER, zoom = V
       })
 
       // Rute aman: utama biru solid (§4.1 jalur evakuasi terverifikasi),
-      // alternatif sky biru putus (§4.1 vektor rute awal).
+      // alternatif sky biru putus (§4.1 vektor rute awal). Casing gelap +
+      // lebar/opacity naik agar menonjol di atas basemap (permintaan 12 Des).
+      map.addLayer({
+        id: 'route-other-casing', type: 'line', source: 'routes',
+        filter: ['!=', ['get', 'primary'], true],
+        paint: { 'line-color': C.obsidian, 'line-width': 6, 'line-dasharray': [8, 6], 'line-opacity': 1 },
+      })
       map.addLayer({
         id: 'route-other', type: 'line', source: 'routes',
         filter: ['!=', ['get', 'primary'], true],
-        paint: { 'line-color': C.sky, 'line-width': 3, 'line-dasharray': [8, 6], 'line-opacity': 0.75 },
+        paint: { 'line-color': C.skyLine, 'line-width': 3.5, 'line-dasharray': [8, 6], 'line-opacity': 1 },
+      })
+      map.addLayer({
+        id: 'route-primary-casing', type: 'line', source: 'routes',
+        filter: ['==', ['get', 'primary'], true],
+        paint: { 'line-color': C.obsidian, 'line-width': 9, 'line-opacity': 1 },
       })
       map.addLayer({
         id: 'route-primary', type: 'line', source: 'routes',
         filter: ['==', ['get', 'primary'], true],
-        paint: { 'line-color': C.signal, 'line-width': 5, 'line-opacity': 0.95 },
+        paint: { 'line-color': C.signal, 'line-width': 5.5, 'line-opacity': 1 },
+      })
+      // Inti rute pilihan (putih tipis) — menaikkan keterbacaan di atas
+      // basemap terang & membedakan rute pilihan dari rute alternatif.
+      map.addLayer({
+        id: 'route-primary-core', type: 'line', source: 'routes',
+        filter: ['==', ['get', 'primary'], true],
+        paint: { 'line-color': C.ink, 'line-width': 1.5, 'line-opacity': 0.9 },
+      })
+
+      // --- Fokus "posisi Anda → titik kumpul" (permintaan 12 Des #7) -------
+      // Hanya tampil saat `store.mapFocus` aktif (tombol "Tampilkan di peta").
+      map.addSource('focus', { type: 'geojson', data: EMPTY_FC })
+      map.addLayer({
+        id: 'focus-casing', type: 'line', source: 'focus',
+        paint: { 'line-color': C.obsidian, 'line-width': 9, 'line-opacity': 1 },
+      })
+      map.addLayer({
+        id: 'focus-line', type: 'line', source: 'focus',
+        paint: { 'line-color': C.hazard, 'line-width': 5, 'line-opacity': 1, 'line-dasharray': [1.5, 1.5] },
       })
 
       // Shelter: halo sorot untuk yang dipilih
@@ -551,6 +615,7 @@ export default function HazardMap({ className, center = VOLCANO_CENTER, zoom = V
     return () => {
       popupRef.current?.remove()
       hoverPopupRef.current?.remove()
+      focusPopupRef.current?.remove()
       map.remove()
       mapRef.current = null
       setReady(false)
@@ -576,7 +641,8 @@ export default function HazardMap({ className, center = VOLCANO_CENTER, zoom = V
     set('shelters', sheltersFc)
     set('user', userFc)
     set('reports', reportsFc)
-  }, [ready, krbFc, ashFc, laharFc, roadsFc, nodesFc, routesFc, sheltersFc, userFc, reportsFc])
+    set('focus', focusFc)
+  }, [ready, krbFc, ashFc, laharFc, roadsFc, nodesFc, routesFc, sheltersFc, userFc, reportsFc, focusFc])
 
   // --- Visibilitas grup layer = toggle legenda (§3.1 `activeLayers`) -------
   const LAYER_GROUPS: Record<string, string[]> = {
@@ -614,11 +680,24 @@ export default function HazardMap({ className, center = VOLCANO_CENTER, zoom = V
     const parts = focus.split(',').map(Number)
     if (parts.length < 3 || !parts.every(Number.isFinite)) return
     const [lng, lat, z] = parts as [number, number, number]
-    map.flyTo({ center: [lng, lat], zoom: z, speed: 1.6, curve: 1.4 })
+    // `bounds=w,s,e,n` (opsional) → bingkai rute penuh alih-alih satu titik,
+    // agar posisi terbaru + tujuan terlihat sekaligus (permintaan 12 Des).
+    const boundsRaw = searchParams.get('bounds')
+    let anchor: [number, number] = [lng, lat]
+    if (boundsRaw) {
+      const b = boundsRaw.split(',').map(Number)
+      if (b.length === 4 && b.every(Number.isFinite)) {
+        const box = new maplibregl.LngLatBounds([b[0], b[1]], [b[2], b[3]])
+        map.fitBounds(box, { padding: 64, maxZoom: z, duration: 900, speed: 1.4 })
+        anchor = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]
+      }
+    } else {
+      map.flyTo({ center: [lng, lat], zoom: z, speed: 1.6, curve: 1.4 })
+    }
     const label = searchParams.get('label')
     popupRef.current?.remove()
     popupRef.current = new maplibregl.Popup({ closeButton: true, offset: 16, maxWidth: '240px' })
-      .setLngLat([lng, lat])
+      .setLngLat(anchor)
       .setHTML(
         `<div style="font:12px/1.5 ui-monospace,monospace;color:${C.ink};background:${C.surface};padding:4px 8px;border:1px solid ${C.border};border-radius:6px">` +
           `<strong>${escapeHtml(label ?? 'Titik fokus')}</strong></div>`,
@@ -642,6 +721,86 @@ export default function HazardMap({ className, center = VOLCANO_CENTER, zoom = V
     map.flyTo({ center: store.activeArea.peak, zoom: 11, speed: 1.6, curve: 1.4 })
   }, [ready, store.activeArea])
 
+  // --- Peta ikut ke lokasi terbaru (permintaan 12 Des #3) ------------------
+  // Token `locationFlyToken` naik saat user BERPINDAH lokasi lewat GPS/IP/
+  // riwayat → peta flyTo titik itu. Klik peta (pin) TIDAK menaikkan token,
+  // jadi peta tidak akan "loncat" saat user menempatkan pin sendiri.
+  const prevFlyTokenRef = useRef(0)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map) return
+    if (prevFlyTokenRef.current === store.locationFlyToken) return
+    prevFlyTokenRef.current = store.locationFlyToken
+    map.flyTo({ center: store.userLocation, zoom: Math.max(map.getZoom(), 13.5), speed: 1.6, curve: 1.4 })
+  }, [ready, store.locationFlyToken, store.userLocation])
+
+  // --- Fokus garis "posisi → titik kumpul" + tombol Reset (#7) ------------
+  // Saat `mapFocus` aktif: fitBounds agar GARIS + kedua ujung terlihat pas.
+  // Saat `mapFocus` dihapus (Reset): kembali membingkai RUTE PILIHAN terbaru.
+  const prevFocusRef = useRef<string | null>(null)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map) return
+    const f = store.mapFocus
+    const key = f ? `${f.to[0].toFixed(6)},${f.to[1].toFixed(6)}|${f.label}` : ''
+    if (prevFocusRef.current === key) return
+    const wasActive = prevFocusRef.current !== null && prevFocusRef.current !== ''
+    prevFocusRef.current = key
+
+    const fit = (coords: [number, number][], opts: maplibregl.FitBoundsOptions) => {
+      if (coords.length < 2) return false
+      const b = new maplibregl.LngLatBounds(coords[0], coords[0])
+      for (const c of coords) b.extend(c)
+      map.fitBounds(b, { padding: 64, maxZoom: 14.5, duration: 900, ...opts })
+      return true
+    }
+
+    if (f) {
+      fit([store.userLocation, f.to], { maxZoom: 15 })
+      return
+    }
+    if (!wasActive) return // belum pernah aktif → jangan ganggu tampilan awal
+    // Reset → bingkai rute pilihan terbaru (ikut posisi terbaru user).
+    const primaryId = store.selectedShelterId
+      ? store.routeOptions.find((o) => o.targetShelterId === store.selectedShelterId)?.id
+      : store.routeOptions[0]?.id
+    const primary = store.routeOptions.find((o) => o.id === primaryId)
+    const ok = primary && primary.lineCoords.length >= 2 ? fit(primary.lineCoords, {}) : false
+    if (!ok) map.flyTo({ center: store.activeArea.peak, zoom: 11, speed: 1.6, curve: 1.4 })
+  }, [
+    ready,
+    store.mapFocus,
+    store.userLocation,
+    store.routeOptions,
+    store.selectedShelterId,
+    store.activeArea,
+  ])
+
+  // Popup label garis fokus (tombol "Tampilkan di peta") — muncul bersamaan
+  // dengan garis, hilang saat Reset.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map) return
+    const f = store.mapFocus
+    if (!f) {
+      // Hanya tutup popup fokus (bukan popup klik/laporan).
+      if (focusPopupRef.current) {
+        focusPopupRef.current.remove()
+        focusPopupRef.current = null
+      }
+      return
+    }
+    focusPopupRef.current?.remove()
+    focusPopupRef.current = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 12, maxWidth: '240px' })
+      .setLngLat(f.to)
+      .setHTML(
+        `<div style="font:12px/1.5 ui-monospace,monospace;color:${C.ink};background:${C.surface};padding:4px 8px;border:1px solid ${C.border};border-radius:6px">` +
+          `<strong>${escapeHtml(f.label)}</strong><br>` +
+          `<span style="color:${C.muted}">Garis putus-putus kuning = dari posisi Anda.</span></div>`,
+      )
+      .addTo(map)
+  }, [ready, store.mapFocus])
+
   return (
     <div className={cn('relative overflow-hidden rounded-card border border-line bg-obsidian', className)}>
       <div ref={containerRef} className="h-full w-full" aria-label="Peta koridor evakuasi" />
@@ -654,6 +813,22 @@ export default function HazardMap({ className, center = VOLCANO_CENTER, zoom = V
         <div className="pointer-events-none absolute left-3 top-3 z-10 rounded-card border border-critical/60 bg-surface/95 px-3 py-1.5 font-mono text-caption text-ink shadow-dark">
           Mode tandai aktif — klik segmen jalan / jembatan untuk memblokir.
         </div>
+      )}
+      {/* Tombol Reset (#7): HANYA tampil saat garis fokus "posisi → titik
+          kumpul" aktif; diklik → garis hilang, peta kembali membungkus rute
+          pilihan terbaru, tombol langsung tidak ada. */}
+      {ready && store.mapFocus && (
+        <button
+          type="button"
+          onClick={() => store.clearMapFocus()}
+          className={cn(
+            'absolute left-3 z-10 flex items-center gap-1.5 rounded-card border border-hazard/60 bg-surface/95 px-3 py-1.5 font-mono text-caption text-ink shadow-dark transition hover:bg-hazard/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-hazard',
+            store.markingActive ? 'top-14' : 'top-3',
+          )}
+        >
+          <RotateCcw aria-hidden size={13} />
+          Reset ke rute pilihan
+        </button>
       )}
     </div>
   )

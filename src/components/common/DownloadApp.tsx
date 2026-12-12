@@ -42,7 +42,7 @@ export default function DownloadApp({ compact = false, className }: DownloadAppP
         )}
       >
         <Download size={compact ? 14 : 16} aria-hidden className="shrink-0" />
-        Unduh Aplikasi Android {compact ? '' : '(APK · 2,2 MB)'}
+        Unduh Aplikasi Android {compact ? '' : '(APK · 4,8 MB)'}
       </a>
     </div>
   )

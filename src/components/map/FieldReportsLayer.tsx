@@ -57,12 +57,12 @@ export default function FieldReportsLayer({ reports }: FieldReportsLayerProps) {
       // agar menonjol di atas basemap OSM yang terang.
       className="pointer-events-auto w-full max-w-[260px] overflow-hidden rounded-card border border-amber/60 bg-surface shadow-dark"
     >
-      <p className="border-b border-line px-3 py-1.5 text-caption font-semibold text-hazard">
+      <p className="border-b border-line px-3 py-1 text-caption font-semibold text-hazard">
         Laporan Warga: {reports.length} ({rows[0]?.report.status === 'confirmed' ? 'terkonfirmasi' : 'belum diverifikasi'})
       </p>
-      <ul role="list" className="max-h-40 overflow-y-auto">
+      <ul role="list" className="max-h-16 overflow-y-auto">
         {rows.map(({ report, title }) => (
-          <li key={report.id} role="listitem" className="px-3 py-1.5 text-caption text-ink">
+          <li key={report.id} role="listitem" className="px-3 py-1 text-caption text-ink">
             {title}
           </li>
         ))}

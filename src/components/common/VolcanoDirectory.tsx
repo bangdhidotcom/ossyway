@@ -82,6 +82,7 @@ export default function VolcanoDirectory({ activeAreaId, onPick }: Props) {
                 )}
               >
                 <span
+                  title={e.name}
                   className={cn(
                     'truncate text-caption',
                     isArea ? 'text-ink' : 'text-muted',
@@ -89,9 +90,14 @@ export default function VolcanoDirectory({ activeAreaId, onPick }: Props) {
                 >
                   {e.name}
                 </span>
-                <span className="flex shrink-0 items-center gap-1.5">
+                <span
+                  className="flex shrink-0 items-center gap-1.5"
+                  title={!isArea ? 'Belum ada jaringan jalur evakuasi — pengembangan lanjutan' : undefined}
+                >
                   {!isArea && (
-                    <span className="font-mono text-[10px] text-muted">
+                    /* Label panjang hanya ≥sm; di mobile nama gunung
+                       tidak boleh terdesak jadi 60px (badge tetap ada). */
+                    <span className="hidden font-mono text-[10px] text-muted sm:inline">
                       pengembangan lanjutan
                     </span>
                   )}

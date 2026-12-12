@@ -269,6 +269,48 @@ function edgeMidpoint(graph: RoadGraph, edgeId: string): LngLat | null {
   return [(a.lng + b.lng) / 2, (a.lat + b.lat) / 2];
 }
 
+/** Ujung-ujung edge → dipakai fitBounds agar segmen terblokir terlihat penuh. */
+function edgeBounds(graph: RoadGraph, edgeId: string): [[number, number], [number, number]] | null {
+  const e = graph.edges.find((x) => x.id === edgeId);
+  if (!e) return null;
+  const a = graph.nodes.find((n) => n.id === e.from);
+  const b = graph.nodes.find((n) => n.id === e.to);
+  if (!a || !b) return null;
+  return boundsOf([
+    [a.lng, a.lat],
+    [b.lng, b.lat],
+  ]);
+}
+
+/**
+ * Kotak pembungkus sekumpulan titik → `MapFocus.bounds`.
+ * Titik sangat berdekatan (mis. satu shelter) diberi minimum ~300 m agar
+ * zoom tidak "mentok" terlalu dekat (garis tak terlihat).
+ */
+function boundsOf(points: LngLat[]): [[number, number], [number, number]] | null {
+  const pts = points.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+  if (pts.length === 0) return null;
+  let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
+  for (const [lng, lat] of pts) {
+    if (lng < w) w = lng;
+    if (lng > e) e = lng;
+    if (lat < s) s = lat;
+    if (lat > n) n = lat;
+  }
+  // Minimum spread ~0.003° (±330 m) — pusat tetap, hanya kotak yang melebar.
+  const pad = 0.003;
+  const cx = (w + e) / 2;
+  const cy = (s + n) / 2;
+  if (e - w < pad) { w = cx - pad / 2; e = cx + pad / 2; }
+  if (n - s < pad) { s = cy - pad / 2; n = cy + pad / 2; }
+  return [[w, s], [e, n]];
+}
+
+/** Titik tengah bbox (untuk popup label saat mode fitBounds). */
+function boundsCenter(b: [[number, number], [number, number]]): LngLat {
+  return [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2];
+}
+
 /** Titik pada LineString lahar yang paling dekat dari `from`. */
 function nearestOnLahar(from: LngLat, input: DecisionCardInput): LngLat | null {
   for (const l of input.hazardLayers) {
@@ -295,18 +337,20 @@ export function buildDecisionCard(input: DecisionCardInput): DecisionCardData {
   const { text: routeText, chosen } = evalRutePilihan(input);
   const penyesuaian = evalPenyesuaian(input, chosen);
 
-  // --- Target zoom per poin (semua deterministik, dari data live) ---
+  // --- Target zoom per poin (semua deterministik, dari data live) ---------
+  // Poin 2 & 3 memakai `bounds` (fitBounds) agar POSISI TERBARU user dan
+  // tujuan terlihat sekaligus — permintaan 12 Des ("zoom pas", rute dari
+  // posisi terbaru menuju tempat aman).
   const shelterTarget = chosen
     ? (input.shelters.find((s) => s.id === chosen.targetShelterId)?.coords ?? null)
     : null;
-  const routeMid: LngLat | null =
-    chosen && chosen.lineCoords.length >= 2
-      ? chosen.lineCoords[Math.floor(chosen.lineCoords.length / 2)]
-      : null;
+  const routePoints: LngLat[] = chosen && chosen.lineCoords.length >= 2 ? chosen.lineCoords : [];
+  const routeBounds = boundsOf([input.userLocation, ...routePoints]);
+  const shelterBounds = shelterTarget ? boundsOf([input.userLocation, shelterTarget]) : null;
   // Poin 4: segmen terblokir → alur lahar terdekat → sektor abu → puncak.
-  const blockedMid = input.blockedSegments[0] && input.roadGraph
-    ? edgeMidpoint(input.roadGraph, input.blockedSegments[0])
-    : null;
+  const blockedId = input.blockedSegments[0];
+  const blockedMid = blockedId && input.roadGraph ? edgeMidpoint(input.roadGraph, blockedId) : null;
+  const blockedBox = blockedId && input.roadGraph ? edgeBounds(input.roadGraph, blockedId) : null;
   const onLahar = nearestOnLahar(input.userLocation, input);
   const ashLayer = input.hazardLayers.find((l) => l.type === 'abu' && l.active && l.geometry);
   const ashCentroid = ashLayer
@@ -314,16 +358,41 @@ export function buildDecisionCard(input: DecisionCardInput): DecisionCardData {
     : null;
 
   const pointTargets: NonNullable<DecisionCardData['pointTargets']> = [
-    { center: input.userLocation, zoom: 13.5, label: 'Posisi Anda' },
-    routeMid ? { center: routeMid, zoom: 13, label: `Rute ke ${chosen?.targetName ?? 'tujuan'}` } : null,
-    shelterTarget ? { center: shelterTarget, zoom: 14, label: chosen?.targetName ?? 'Titik kumpul' } : null,
-    blockedMid
-      ? { center: blockedMid, zoom: 14.5, label: `Segmen ${segmentDisplayName(input.blockedSegments[0])} terblokir` }
-      : onLahar
-        ? { center: onLahar, zoom: 13, label: 'Alur lahar terdekat' }
-        : ashCentroid
-          ? { center: ashCentroid, zoom: 12, label: 'Sektor abu' }
-          : { center: [112.953, -7.942], zoom: 10.5, label: 'Puncak gunung' },
+    // 1. Status Lokasi → titik posisi TERBARU (pin/GPS/IP) + popup penanda.
+    { center: input.userLocation, zoom: 14, label: 'Posisi Anda' },
+    // 2. Rute Pilihan → buka seluruh rute dari posisi terbaru → tempat aman.
+    routeBounds
+      ? {
+          center: boundsCenter(routeBounds),
+          zoom: 13,
+          label: `Rute pilihan → ${chosen?.targetName ?? 'tujuan'}`,
+          bounds: routeBounds,
+        }
+      : null,
+    // 3. Penyesuaian → buka garis posisi Anda → titik kumpul pilihan.
+    shelterBounds
+      ? {
+          center: boundsCenter(shelterBounds),
+          zoom: 13,
+          label: chosen?.targetName ?? 'Titik kumpul',
+          bounds: shelterBounds,
+        }
+      : null,
+    // 4. Wajib Dihindari → segmen terblokir (fit panjang segmen) / lahar / abu.
+    blockedBox && blockedMid
+      ? {
+          center: boundsCenter(blockedBox),
+          zoom: 14.5,
+          label: `Segmen ${segmentDisplayName(blockedId!)} terblokir`,
+          bounds: blockedBox,
+        }
+      : blockedMid
+        ? { center: blockedMid, zoom: 15, label: `Segmen ${segmentDisplayName(blockedId!)} terblokir` }
+        : onLahar
+          ? { center: onLahar, zoom: 14, label: 'Alur lahar terdekat' }
+          : ashCentroid
+            ? { center: ashCentroid, zoom: 12, label: 'Sektor abu' }
+            : { center: [112.953, -7.942], zoom: 10.5, label: 'Puncak gunung' },
   ];
 
   return {

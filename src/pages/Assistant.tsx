@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Send } from 'lucide-react'
 import Button from '../components/common/Button'
@@ -71,6 +71,21 @@ export default function Assistant() {
   const [loading, setLoading] = useState(false) // menunggu jawaban AI
   const [draft, setDraft] = useState('')
   const [sentDecision, setSentDecision] = useState<DecisionCardData | null>(null)
+
+  // Posisi berpindah (pin/GPS/IP) → kartu jawaban sebelumnya BASI (dihitung
+  // dari posisi lama). Buang supaya kartu kembali mengikuti posisi TERBARU
+  // (permintaan 12 Des #6: "semua 4 tab akurat mengikuti posisi terbaru").
+  const prevDecisionLocRef = useRef<string | null>(null)
+  useEffect(() => {
+    const key = store.userLocation.join(',')
+    if (prevDecisionLocRef.current === null) {
+      prevDecisionLocRef.current = key
+      return
+    }
+    if (prevDecisionLocRef.current === key) return
+    prevDecisionLocRef.current = key
+    setSentDecision(null)
+  }, [store.userLocation])
 
   const zoneText = useMemo(
     () =>
@@ -375,7 +390,9 @@ export default function Assistant() {
             loading={loading}
             onFocusPoint={(t) =>
               navigate(
-                `/?focus=${t.center[0]},${t.center[1]},${t.zoom}${t.label ? `&label=${encodeURIComponent(t.label)}` : ''}`,
+                `/?focus=${t.center[0]},${t.center[1]},${t.zoom}` +
+                  (t.bounds ? `&bounds=${t.bounds[0][0]},${t.bounds[0][1]},${t.bounds[1][0]},${t.bounds[1][1]}` : '') +
+                  (t.label ? `&label=${encodeURIComponent(t.label)}` : ''),
               )
             }
             note={

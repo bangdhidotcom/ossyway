@@ -23,15 +23,14 @@ export default function LayerLegend({ active, onToggleLayer, className }: LayerL
   return (
     <div
       className={cn(
-        // Desktop: wrap; layar sempit (≤639px): 1 baris + scroll horizontal
-        // agar overlay tidak menutupi separuh kanvas peta.
-        // Kontras tinggi (permintaan 10 Des): latar SOLID gelap + border biru
-        // + teks utama terang — tetap terbaca di atas basemap OSM yang terang.
-        'pointer-events-auto flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-card border border-signal/50 bg-surface px-3 py-2 font-mono text-caption font-medium text-ink shadow-dark max-sm:flex-nowrap max-sm:overflow-x-auto',
+        // Satu BARIS + scroll horizontal di SEMUA lebar (permintaan 12 Des:
+        // overlay legenda jangan menutupi kanvas peta — sebelumnya wrap jadi
+        // 7 baris / 137px). Kontras tinggi: latar SOLID gelap + border biru.
+        'pointer-events-auto flex w-full max-w-[min(100%,32rem)] flex-nowrap items-center gap-x-2 gap-y-1 overflow-x-auto rounded-card border border-signal/50 bg-surface px-3 py-2 font-mono text-caption font-medium text-ink shadow-dark [scrollbar-width:thin]',
         className,
       )}
     >
-      <span className="text-ink">Layer Aktif:</span>
+      <span className="shrink-0 text-ink">Layer Aktif:</span>
       {items.map((layer, i) => {
         const isActive = activeIds.includes(layer.id)
         const content = (
@@ -45,7 +44,7 @@ export default function LayerLegend({ active, onToggleLayer, className }: LayerL
           </>
         )
         return (
-          <span key={layer.id} className="inline-flex items-center gap-1.5">
+          <span key={layer.id} className="inline-flex shrink-0 items-center gap-1.5">
             {i > 0 && <span aria-hidden> | </span>}
             {onToggleLayer ? (
               <button

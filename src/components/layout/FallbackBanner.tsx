@@ -22,9 +22,15 @@ export default function FallbackBanner() {
             <span className="text-muted">
               {' '}
               — Status gunung &amp; laporan aktivitas live dari MAGMA Indonesia (PVMBG), per{' '}
-              {dataAsOf}; curah hujan Open-Meteo &amp; titik panas FIRMS live; KRB &amp; sebaran
-              abu = peta statis; jalan &amp; titik kumpul = OpenStreetMap riil. Bukan kanal
-              peringatan resmi PVMBG.
+              {dataAsOf}
+              {/* Teks panjang hanya ≥sm: di layar kecil banner memakan tinggi
+                  kepala halaman dan menekan peta (permintaan 12 Des #1). */}
+              <span className="hidden sm:inline">
+                ; curah hujan Open-Meteo &amp; titik panas FIRMS live; KRB &amp; sebaran abu =
+                peta statis; jalan &amp; titik kumpul = OpenStreetMap riil. Bukan kanal peringatan
+                resmi PVMBG.
+              </span>
+              <span className="sm:hidden"> · bukan kanal resmi PVMBG.</span>
             </span>
           </p>
         </div>

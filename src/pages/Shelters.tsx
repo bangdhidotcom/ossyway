@@ -68,7 +68,17 @@ export default function Shelters() {
   })
 
   function showOnMap(id: string) {
+    const shelter = store.shelters.find((s) => s.id === id)
     store.selectShelter(id)
+    // Garis fokus "posisi terbaru → titik kumpul" (permintaan 12 Des #7):
+    // peta membungkus garis ini (fitBounds) lalu tombol Reset muncul.
+    if (shelter) {
+      store.setMapFocus({
+        to: shelter.coords,
+        label: `Posisi Anda → ${shelter.name}`,
+        shelterId: shelter.id,
+      })
+    }
     navigate('/')
   }
 

@@ -12,8 +12,8 @@ export interface MapLayerConfig {
 }
 
 export const HAZARD_LAYERS: MapLayerConfig[] = [
-  { id: 'lahar', label: 'Koridor Lahar', colorVar: 'var(--amber-alert)' },
-  { id: 'ash', label: 'Sektor Abu', colorVar: 'var(--amber-alert)', dashed: true },
+  { id: 'lahar', label: 'Koridor Lahar', colorVar: 'var(--amber-line)' },
+  { id: 'ash', label: 'Sektor Abu', colorVar: 'var(--amber-line)', dashed: true },
   { id: 'route', label: 'Rute Aman', colorVar: 'var(--signal-blue)' },
   { id: 'user', label: 'Titik Anda', colorVar: 'var(--hazard-yellow)' },
 ]

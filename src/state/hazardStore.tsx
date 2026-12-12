@@ -106,10 +106,21 @@ export interface HazardStoreValue {
   /** Cuaca live mengikuti lokasi aktif (null = belum/tak terjangkau). */
   liveWeather: WeatherLive | null
   dataAsOf: string
+  /** Epoch ms status MAGMA terakhir berhasil diambil — dasar label "Diperbarui". */
+  statusFetchedAt: number | null
   // --- lokasi aktif (12 Des: GPS/IP/pin + riwayat) ---
   locationSource: LocationSource
   locationLabel: string | null
   locationHistory: LocationRecord[]
+  /**
+   * Token "terbang ke lokasi terbaru" — tiap kali user BERPINDAH lokasi secara
+   * eksplisit (tombol GPS/IP, pilih riwayat) nilainya naik; peta (HazardMap)
+   * meng-amati token ini lalu flyTo ke `userLocation`. Klik peta (pin) TIDAK
+   * menaikkan token karena peta sudah berada di titik itu.
+   */
+  locationFlyToken: number
+  /** Fokus sementara "garis posisi Anda → titik kumpul" (tab Titik Aman). */
+  mapFocus: { to: LngLat; label: string; shelterId?: string } | null
   /** Direktori gunung live (MAGMA v2) — kosong bila belum terjangkau. */
   directory: VolcanoDirectoryEntry[]
   /** Area gunung aktif (multi-jalur): graph & titik kumpul ikut area ini. */
@@ -135,17 +146,24 @@ export interface HazardStoreValue {
   toggleLayer: (id: string) => void
   setMarkingActive: (active: boolean) => void
   toggleBlockEdge: (edgeId: string) => void
-  /** Atur lokasi aktif (default sumber = pin manual). */
-  setUserLocation: (coords: LngLat, source?: LocationSource, label?: string) => void
+  /** Atur lokasi aktif (default sumber = pin manual). `fly = true` → peta ikut terbang. */
+  setUserLocation: (coords: LngLat, source?: LocationSource, label?: string, fly?: boolean) => void
   selectShelter: (id: string | null) => void
   addFieldReport: (input: FieldReportInput) => FieldReport
   /** Hitung ulang rute dengan constraint berbeda (mis. moda jalan kaki). */
   routesFor: (fieldConstraints: ContextPayload['field_constraints']) => RouteOptionDetailed[]
   // --- aksi lokasi (12 Des) ---
-  useGps: () => Promise<boolean>
-  useIp: () => Promise<boolean>
+  /** `fly = true` → peta ikut berpindah ke lokasi hasil pencarian (permintaan 12 Des). */
+  useGps: (fly?: boolean) => Promise<boolean>
+  useIp: (fly?: boolean) => Promise<boolean>
   refreshLocation: () => Promise<void>
   clearLocationHistory: () => void
+  /** Set fokus garis "posisi → titik kumpul" (tombol "Tampilkan di peta"). */
+  setMapFocus: (focus: { to: LngLat; label: string; shelterId?: string }) => void
+  /** Hapus fokus garis → peta kembali ke rute pilihan (tombol Reset). */
+  clearMapFocus: () => void
+  /** Paksa peta terbang ke `userLocation` terkini (sumber non-klik peta). */
+  flyToLocation: () => void
 }
 
 const HazardStoreContext = createContext<HazardStoreValue | null>(null)
@@ -204,6 +222,8 @@ export function HazardStoreProvider({
   const [locationSource, setLocationSource] = useState<LocationSource>(savedInit?.source ?? 'default')
   const [locationLabel, setLocationLabel] = useState<string | null>(savedInit?.label ?? null)
   const [locationHistory, setLocationHistory] = useState<LocationRecord[]>(savedInit?.history ?? [])
+  const [locationFlyToken, setLocationFlyToken] = useState(0)
+  const [mapFocus, setMapFocusState] = useState<{ to: LngLat; label: string; shelterId?: string } | null>(null)
   const [liveWeather, setLiveWeather] = useState<WeatherLive | null>(null)
   const [directory, setDirectory] = useState<VolcanoDirectoryEntry[]>([])
   const [allHazardLayers] = useState<HazardLayer[]>(SYNTHETIC_HAZARD_LAYERS)
@@ -254,6 +274,7 @@ export function HazardStoreProvider({
   const [volcanoStatus, setVolcanoStatus] = useState<VolcanoStatus>(SYNTHETIC_VOLCANO_STATUS)
   const [volcanoMode, setVolcanoMode] = useState<'mock' | 'live'>('mock')
   const [dataAsOf, setDataAsOf] = useState<string>(MOCK_DATA_AS_OF)
+  const [statusFetchedAt, setStatusFetchedAt] = useState<number | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -263,6 +284,7 @@ export function HazardStoreProvider({
         setVolcanoStatus(res.status)
         setVolcanoMode(res.mode)
         setDataAsOf(res.data_as_of)
+        setStatusFetchedAt(Date.now())
         // Notifikasi lokal (tugas 4, tanpa kredensial): hanya berbunyi bila
         // level NAIK / laporan VAR berubah dari yang terakhir terlihat.
         void notifyIfLevelRose(res.status.level, res.status.levelLabel, res.status.name)
@@ -365,26 +387,46 @@ export function HazardStoreProvider({
   )
 
   // Pin manual (klik peta) → lokasi aktif terbaru; semua data ikut mengikuti.
+  // `fly = true` dipakai PEMILIH RIWAYAT (bukan klik peta): peta ikut terbang
+  // ke titik yang dipilih — permintaan 12 Des #3 (semua sumber non-klik-peta).
   const setUserLocation = useCallback(
-    (coords: LngLat, source: LocationSource = 'pin', label?: string) => {
+    (coords: LngLat, source: LocationSource = 'pin', label?: string, fly = false) => {
       applyLocation(coords, source, label ?? null, true)
+      if (fly) setLocationFlyToken((t) => t + 1)
     },
     [applyLocation],
   )
 
-  const useGps = useCallback(async (): Promise<boolean> => {
-    const coords = await fetchGpsLocation()
-    if (!coords) return false
-    applyLocation(coords, 'gps', 'lokasi perangkat', true)
-    return true
-  }, [applyLocation])
+  const useGps = useCallback(
+    async (fly = false): Promise<boolean> => {
+      const coords = await fetchGpsLocation()
+      if (!coords) return false
+      applyLocation(coords, 'gps', 'lokasi perangkat', true)
+      if (fly) setLocationFlyToken((t) => t + 1)
+      return true
+    },
+    [applyLocation],
+  )
 
-  const useIp = useCallback(async (): Promise<boolean> => {
-    const res = await fetchIpLocation()
-    if (!res) return false
-    applyLocation(res.coords, 'ip', res.label, true)
-    return true
-  }, [applyLocation])
+  const useIp = useCallback(
+    async (fly = false): Promise<boolean> => {
+      const res = await fetchIpLocation()
+      if (!res) return false
+      applyLocation(res.coords, 'ip', res.label, true)
+      if (fly) setLocationFlyToken((t) => t + 1)
+      return true
+    },
+    [applyLocation],
+  )
+
+  // Peta ikut berpindah saat user memilih lokasi lain (riwayat / GPS / IP).
+  const flyToLocation = useCallback(() => setLocationFlyToken((t) => t + 1), [])
+
+  // Fokus garis "posisi → titik kumpul" (permintaan 12 Des, tab Titik Aman).
+  const setMapFocus = useCallback((focus: { to: LngLat; label: string; shelterId?: string }) => {
+    setMapFocusState({ ...focus, to: [focus.to[0], focus.to[1]] })
+  }, [])
+  const clearMapFocus = useCallback(() => setMapFocusState(null), [])
 
   const refreshLocation = useCallback(async () => {
     if (locationSource === 'gps') await useGps()
@@ -524,9 +566,12 @@ export function HazardStoreProvider({
     weather: SYNTHETIC_WEATHER,
     liveWeather,
     dataAsOf,
+    statusFetchedAt,
     locationSource,
     locationLabel,
     locationHistory,
+    locationFlyToken,
+    mapFocus,
     directory,
     activeArea,
     areaLoading,
@@ -552,6 +597,9 @@ export function HazardStoreProvider({
     useIp,
     refreshLocation,
     clearLocationHistory,
+    setMapFocus,
+    clearMapFocus,
+    flyToLocation,
   }
 
   return <HazardStoreContext.Provider value={value}>{children}</HazardStoreContext.Provider>
