@@ -55,7 +55,21 @@ Rekam layar penuh 1440×900 (atau 1280×720), tanpa suara (subtitle teks cukup).
    + banner status koneksi.
    *Subtitle*: "Mode Fallback Siaga: panduan tetap jalan saat jaringan putus."
 
-## G. Penutup (±10 dtk)
+## G. Multi-Gunung, Lokasi & Peringatan (±30 dtk) — fitur baru 12 Des
+
+1. Di tab **Lokasi**: tunjukkan badge lokasi aktif (`IP · Surabaya…` / `GPS`) + tombol
+   GPS/IP + **riwayat lokasi** (untuk posko).
+2. Klik area **Merapi** → peta terbang ke puncak Merapi, jaringan jalan & titik kumpul
+   berganti (panel "memuat…" sebentar). *Subtitle*: "4 area graph OSM: Bromo, Merapi,
+   Semeru, Sinabung — rute ikut lokasi aktif."
+3. Scroll ke **Direktori Gunung**: "69 terpantau · live MAGMA" + badge level (L2/L3);
+   gunung tanpa graph ditandai jujur "pengembangan lanjutan".
+4. Buka `/data`: "Lokasi aktif: -7,2492, 112,7508 · sumber IP" — hujan, FIRMS, zona
+   bahaya ikut lokasi itu. *Subtitle*: "Semua data mengikuti lokasi aktif."
+5. Klik **AKTIFKAN** pada "Peringatan Lokal" → izin notifikasi → konfirmasi.
+   *Subtitle*: "Peringatan lokal tanpa server push — dibunyikan saat level naik."
+
+## H. Penutup (±10 dtk)
 
 - Tampilkan URL live + repo GitHub + baris "APK Android: `gradlew assembleDebug`".
 - Disclaimer: "Bukan kanal peringatan resmi PVMBG — ikuti petugas setempat."
@@ -65,6 +79,9 @@ Rekam layar penuh 1440×900 (atau 1280×720), tanpa suara (subtitle teks cukup).
 ### Checklist perekaman
 
 - [ ] 4 layar tampil semua (peta, asisten, shelters, data)
+- [ ] Pindah area (Merapi) → graph/rute berganti + direktori 69 gunung live
+- [ ] Lokasi aktif (IP/GPS) → data `/data` ikut berubah
+- [ ] Peringatan lokal: tombol AKTIFKAN → izin notifikasi
 - [ ] AI terjawab (badge sumber terlihat)
 - [ ] Blocking → reroute terekam
 - [ ] Fallback offline terekam

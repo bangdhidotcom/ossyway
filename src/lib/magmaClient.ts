@@ -139,12 +139,70 @@ export function clearVolcanoStatusCache(): void {
 }
 
 // ============================================================================
+// Direktori gunung live (12 Des 2026 — tugas multi-gunung): daftar level
+// seluruh gunung api dari `GET /api/volcano/directory` (Worker → MAGMA v2).
+// ============================================================================
+
+export interface VolcanoDirectoryEntry {
+  code: string;
+  name: string;
+  level: 1 | 2 | 3 | 4;
+  levelLabel: string;
+  since: string;
+}
+
+export interface VolcanoDirectoryResult {
+  mode: 'live' | 'mock';
+  entries: VolcanoDirectoryEntry[];
+  fromCache: boolean;
+}
+
+const DIR_CACHE_KEY = 'ossyway.volcano.directory';
+const DIR_TTL_MS = 10 * 60 * 1000;
+
+/**
+ * Ambil direktori gunung live. Cache lokal 10 menit (sama dengan TTL Worker);
+ * gagal → daftar kosong (konsumen menampilkan "pengembangan lanjutan").
+ */
+export async function getVolcanoDirectory(): Promise<VolcanoDirectoryResult> {
+  try {
+    const raw = window.localStorage.getItem(DIR_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { at: number; entries: VolcanoDirectoryEntry[] };
+      if (Array.isArray(parsed.entries) && Date.now() - parsed.at < DIR_TTL_MS) {
+        return { mode: 'live', entries: parsed.entries, fromCache: true };
+      }
+    }
+  } catch {
+    /* cache rusak → lanjut fetch */
+  }
+
+  try {
+    const res = await fetchWithTimeout(`${WORKER_URL}/api/volcano/directory`, REQUEST_TIMEOUT_MS);
+    if (!res.ok) throw new Error(`worker directory ${res.status}`);
+    const body = (await res.json()) as { mode?: string; entries?: VolcanoDirectoryEntry[] };
+    const entries = Array.isArray(body.entries) ? body.entries : [];
+    if (body.mode === 'live' && entries.length > 0) {
+      try {
+        window.localStorage.setItem(DIR_CACHE_KEY, JSON.stringify({ at: Date.now(), entries }));
+      } catch {
+        /* kuota — bukan penghalang */
+      }
+      return { mode: 'live', entries, fromCache: false };
+    }
+    return { mode: body.mode === 'live' ? 'live' : 'mock', entries, fromCache: false };
+  } catch {
+    return { mode: 'mock', entries: [], fromCache: false };
+  }
+}
+
+// ============================================================================
 // Fase 1 LIVE (11 Des 2026) — data tambahan lewat Worker (server-side saja):
 // curah hujan Open-Meteo, zona bahaya MAGMA per koordinat, titik panas FIRMS.
 // Semua tidak pernah me-throw: bila tak terjangkau → null (klien tampil jujur).
 // ============================================================================
 
-/** Respons `GET /api/weather` (Worker → Open-Meteo, puncak Bromo). */
+/** Respons `GET /api/weather` (Worker → Open-Meteo, default puncak Bromo; ber-`lat&lng` bila lokasi aktif dikirim). */
 export interface WeatherLive {
   mode: 'live';
   rain_mm_h: number;
@@ -189,9 +247,9 @@ async function fetchWorkerJson<T>(path: string, timeoutMs = 8000): Promise<T | n
   }
 }
 
-/** Cuaca puncak live. null = Worker/tak terjangkau → klien pakai label jujur. */
-export function getWeather(): Promise<WeatherLive | null> {
-  return fetchWorkerJson<WeatherLive>('/api/weather');
+/** Cuaca live di koordinat tertentu. null = Worker/tak terjangkau → label jujur. */
+export function getWeather(lat?: number, lng?: number): Promise<WeatherLive | null> {
+  return fetchWorkerJson<WeatherLive>(`/api/weather${coordQuery(lat, lng)}`);
 }
 
 /** Zona bahaya per koordinat (MAGMA Geohazard Location Awareness). */
@@ -199,7 +257,31 @@ export function getHazardLocation(lat: number, lng: number): Promise<HazardLocat
   return fetchWorkerJson<HazardLocationResponse>(`/api/volcano/location?lat=${lat}&lng=${lng}`);
 }
 
-/** Jumlah titik panas FIRMS 3 hari terakhir di sekitar studi kasus. */
-export function getFirmsHotspots(): Promise<FirmsLive | null> {
-  return fetchWorkerJson<FirmsLive>('/api/firms');
+/** Jumlah titik panas FIRMS 3 hari di sekitar lokasi (opsional lat/lng). */
+export function getFirmsHotspots(lat?: number, lng?: number): Promise<FirmsLive | null> {
+  return fetchWorkerJson<FirmsLive>(`/api/firms${coordQuery(lat, lng)}`);
+}
+
+/** Bentuk respons `GET /api/geoip` (lokasi klien dari IP, via request.cf). */
+export interface GeoIpResult {
+  success: boolean;
+  lat?: number;
+  lng?: number;
+  city?: string;
+  region?: string;
+  country?: string;
+  source: string;
+}
+
+/** Lokasi klien dari IP (web) — tanpa kredensial, server-side. */
+export function getGeoIp(): Promise<GeoIpResult | null> {
+  return fetchWorkerJson<GeoIpResult>('/api/geoip');
+}
+
+/** String query `?lat=&lng=` bila keduanya valid, selain itu kosong. */
+function coordQuery(lat?: number, lng?: number): string {
+  if (typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng)) {
+    return `?lat=${lat.toFixed(4)}&lng=${lng.toFixed(4)}`;
+  }
+  return '';
 }

@@ -12,6 +12,7 @@
 //   GET  /api/volcano/location  — zona bahaya per koordinat (Geohazard
 //                                 Location Awareness, tanpa token)
 //   GET  /api/weather           — curah hujan & angin terkini (Open-Meteo)
+//   GET  /api/geoip             — lokasi klien dari IP (request.cf, tanpa kunci)
 //   GET  /api/firms             — jumlah titik panas NASA FIRMS (3 hari)
 //   POST /api/ai/probe          — umpan terarah (probe) untuk chat /assistant:
 //                                 LLM → deterministik (LOCAL_PROBE, §D4)
@@ -501,8 +502,7 @@ async function fetchLiveStatus(env: Env, token: string): Promise<LiveResult> {
   };
 }
 
-async function getVolcanoStatus(env: Env): Promise<{ body: VolcanoStatusBody; live: boolean }> {
-  // 0) Tanpa kredensial → mock instan (mode default MVP).
+async function getVolcanoStatus(env: Env): Promise<{ body: VolcanoStatusBody; live: boolean }> {  // 0) Tanpa kredensial → mock instan (mode default MVP).
   if (!env.MAGMA_APP_ID || !env.MAGMA_SECRET_KEY) {
     return { body: mockStatusBody(), live: false };
   }
@@ -545,6 +545,95 @@ async function getVolcanoStatus(env: Env): Promise<{ body: VolcanoStatusBody; li
   } catch {
     return { body: mockStatusBody(), live: false };
   }
+}
+
+// ---------------------------------------------------------------------------
+// Direktori gunung live (12 Des 2026 — tugas "multi-gunung"): daftar seluruh
+// gunung api + level dari `GET /api/v2/volcano/list` (endpoint TERDOKUMENTASI
+// — satu-satunya sumber, tanpa path tambahan, aturan Bagian 5). Cache KV 10
+// menit; tanpa kredensial / gagal → daftar kosong + mode jujur.
+// ---------------------------------------------------------------------------
+const KV_DIRECTORY = 'magma:data:directory';
+
+interface DirectoryEntry {
+  code: string;
+  name: string;
+  level: 1 | 2 | 3 | 4;
+  levelLabel: string;
+  since: string;
+}
+
+async function getVolcanoDirectory(env: Env): Promise<{ entries: DirectoryEntry[]; mode: 'live' | 'mock' }> {
+  if (!env.MAGMA_APP_ID || !env.MAGMA_SECRET_KEY) return { entries: [], mode: 'mock' };
+
+  const cached = await env.magma_cache.get(KV_DIRECTORY);
+  if (cached) {
+    try {
+      return { entries: JSON.parse(cached) as DirectoryEntry[], mode: 'live' };
+    } catch {
+      /* cache korup → lanjut fetch */
+    }
+  }
+  if (await rateLimited(env)) return { entries: [], mode: 'mock' };
+
+  const path = env.MAGMA_STATUS_PATH ?? '/api/v2/volcano/list';
+  const base = env.MAGMA_BASE_URL ?? 'https://vsi.esdm.go.id/data';
+
+  const pull = async (token: string): Promise<DirectoryEntry[] | null> => {
+    try {
+      const res = await fetch(`${base}${path}`, {
+        headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+      });
+      if (res.status === 401) return null;
+      if (res.status === 429) {
+        await markBackoff(env);
+        return [];
+      }
+      if (!res.ok) return [];
+      const payload = await res.json();
+      const out: DirectoryEntry[] = [];
+      const seen = new Set<string>();
+      for (const item of collectCandidates(payload)) {
+        const name = String(item.ga_nama_gapi ?? item.name ?? item.ga_nama ?? '').trim();
+        const levelRaw = Number(item.ga_status ?? item.status ?? item.level);
+        if (!name || ![1, 2, 3, 4].includes(levelRaw)) continue;
+        const key = name.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({
+          code: String(item.ga_code ?? item.code ?? '').trim(),
+          name,
+          level: levelRaw as 1 | 2 | 3 | 4,
+          levelLabel: LEVEL_LABELS[levelRaw - 1],
+          since: sinceText(item.since) || sinceText(item.date) || sinceText(item.updated_at),
+        });
+      }
+      out.sort((a, b) => b.level - a.level || a.name.localeCompare(b.name, 'id'));
+      return out;
+    } catch {
+      return [];
+    }
+  };
+
+  let token = await getBearer(env);
+  if (!token) return { entries: [], mode: 'mock' };
+
+  let entries = await pull(token);
+  if (entries === null) {
+    // 401 → re-login MAKSIMAL 1× (sama seperti status).
+    await env.magma_cache.delete(KV_TOKEN);
+    token = await getBearer(env);
+    if (!token) return { entries: [], mode: 'mock' };
+    entries = await pull(token);
+  }
+  if (entries === null || entries.length === 0) return { entries: [], mode: 'mock' };
+
+  try {
+    await env.magma_cache.put(KV_DIRECTORY, JSON.stringify(entries), { expirationTtl: DATA_TTL_S });
+  } catch {
+    /* gagal cache bukan penghalang */
+  }
+  return { entries, mode: 'live' };
 }
 
 // ---------------------------------------------------------------------------
@@ -798,6 +887,18 @@ async function handleStatus(env: Env, request: Request): Promise<Response> {
   return json(env, request, body);
 }
 
+/** Direktori gunung live (daftar level seluruh gunung api dari MAGMA v2). */
+async function handleDirectory(env: Env, request: Request): Promise<Response> {
+  const { entries, mode } = await getVolcanoDirectory(env);
+  return json(env, request, {
+    mode,
+    count: entries.length,
+    entries,
+    source: 'MAGMA Indonesia, PVMBG',
+    attribution: 'Sumber: MAGMA Indonesia, PVMBG · bukan kanal peringatan resmi PVMBG',
+  });
+}
+
 async function handleSummary(env: Env, request: Request): Promise<Response> {
   const { body, live } = await getVolcanoStatus(env);
   return json(env, request, {
@@ -877,16 +978,35 @@ const WEATHER_LAT = -7.942;
 const WEATHER_LNG = 112.95;
 
 /**
- * GET /api/firms — jumlah titik panas (anomali termal) NASA FIRMS VIIRS SNPP
- * NRT di sekitar studi kasus, lewat proxy resmi NASA (MAP_KEY = secret
- * Worker). Format area `[W,S,E,N]`, rentang 3 hari. Cache 30 menit.
+ * GET /api/firms?lat=&lng= — jumlah titik panas (anomali termal) NASA FIRMS
+ * VIIRS SNPP NRT di sekitar lokasi aktif, lewat proxy resmi NASA (MAP_KEY =
+ * secret Worker). Format area `[W,S,E,N]`, rentang 3 hari. Tanpa koordinat →
+ * bbox default Jawa Timur (Bromo). Cache per koordinat 30 menit.
  */
-const FIRMS_BBOX = '111.5,-9.0,114.5,-6.5'; // Jawa Timur sekitar Gunung Bromo
+const FIRMS_BBOX_DEFAULT = '111.5,-9.0,114.5,-6.5'; // Jawa Timur sekitar Gunung Bromo
+
+function firmsBboxAround(lat: number, lng: number): string {
+  const dLat = 1.25; // ~±1,25° lintang (≈139 km)
+  const dLng = 1.5; // ~±1,5° bujur (≈165 km)
+  const w = (lng - dLng).toFixed(3);
+  const s = (lat - dLat).toFixed(3);
+  const e = (lng + dLng).toFixed(3);
+  const n = (lat + dLat).toFixed(3);
+  return `${w},${s},${e},${n}`;
+}
 
 async function handleFirms(env: Env, request: Request): Promise<Response> {
   const key = env.NASA_FIRMS_API_KEY;
   if (!key) return json(env, request, { mode: 'unavailable' }, 503);
-  const cached = await env.magma_cache.get('magma:data:firms');
+  const url = new URL(request.url);
+  const latRaw = Number.parseFloat(url.searchParams.get('lat') ?? '');
+  const lngRaw = Number.parseFloat(url.searchParams.get('lng') ?? '');
+  const hasPoint = Number.isFinite(latRaw) && Number.isFinite(lngRaw);
+  const bbox = hasPoint ? firmsBboxAround(latRaw, lngRaw) : FIRMS_BBOX_DEFAULT;
+  const cacheKey = hasPoint
+    ? `magma:data:firms:${latRaw.toFixed(1)},${lngRaw.toFixed(1)}`
+    : 'magma:data:firms';
+  const cached = await env.magma_cache.get(cacheKey);
   if (cached) {
     try {
       return json(env, request, JSON.parse(cached));
@@ -898,7 +1018,7 @@ async function handleFirms(env: Env, request: Request): Promise<Response> {
   const date = new Date().toISOString().slice(0, 10);
   try {
     const res = await fetch(
-      `https://firms.modaps.eosdis.nasa.gov/api/area/csv/${key}/VIIRS_SNPP_NRT/${FIRMS_BBOX}/${days}/${date}`,
+      `https://firms.modaps.eosdis.nasa.gov/api/area/csv/${key}/VIIRS_SNPP_NRT/${bbox}/${days}/${date}`,
       { headers: { Accept: 'text/csv' } },
     );
     if (!res.ok) return json(env, request, { mode: 'unavailable' }, 502);
@@ -914,9 +1034,10 @@ async function handleFirms(env: Env, request: Request): Promise<Response> {
       mode: 'live',
       hotspot_count: Math.max(0, lines.length - 1),
       window_days: days,
+      ...(hasPoint ? { lat: latRaw, lng: lngRaw } : {}),
       source: 'NASA FIRMS (VIIRS SNPP NRT)',
     };
-    await env.magma_cache.put('magma:data:firms', JSON.stringify(body), { expirationTtl: 30 * 60 });
+    await env.magma_cache.put(cacheKey, JSON.stringify(body), { expirationTtl: 30 * 60 });
     return json(env, request, body);
   } catch {
     return json(env, request, { mode: 'unavailable' }, 502);
@@ -924,11 +1045,45 @@ async function handleFirms(env: Env, request: Request): Promise<Response> {
 }
 
 /**
- * GET /api/weather — curah hujan & angin terkini di puncak dari Open-Meteo
- * (API terbuka tanpa kunci; tetap dilayani server-side). Cache 10 menit.
+ * GET /api/geoip — lokasi dari IP klien (web). Memakai `request.cf` bawaan
+ * Cloudflare (koordinat perkiraan kota) — TANPA kredensial & tanpa panggilan
+ * eksternal. `success:false` bila tak tersedia (mis. wrangler dev lokal).
+ */
+async function handleGeoIp(_env: Env, request: Request): Promise<Response> {
+  const cf = (request as unknown as { cf?: Record<string, unknown> }).cf;
+  const toNum = (v: unknown): number | null => {
+    const n = typeof v === 'number' ? v : Number.parseFloat(String(v ?? ''));
+    return Number.isFinite(n) ? n : null;
+  };
+  const lat = toNum(cf?.latitude);
+  const lng = toNum(cf?.longitude);
+  if (lat !== null && lng !== null && !(lat === 0 && lng === 0)) {
+    return json(_env, request, {
+      success: true,
+      lat,
+      lng,
+      city: String(cf?.city ?? ''),
+      region: String(cf?.region ?? ''),
+      country: String(cf?.country ?? ''),
+      source: 'ip',
+    });
+  }
+  return json(_env, request, { success: false, source: 'ip' });
+}
+
+/**
+ * GET /api/weather?lat=&lng= — curah hujan & angin dari Open-Meteo (API
+ * terbuka tanpa kunci; server-side). Tanpa koordinat → default puncak Bromo.
+ * Cache KV per koordinat (dibulatkan 0,01°) 10 menit.
  */
 async function handleWeather(env: Env, request: Request): Promise<Response> {
-  const cached = await env.magma_cache.get('magma:data:weather');
+  const url = new URL(request.url);
+  const latRaw = Number.parseFloat(url.searchParams.get('lat') ?? '');
+  const lngRaw = Number.parseFloat(url.searchParams.get('lng') ?? '');
+  const lat = Number.isFinite(latRaw) ? latRaw : WEATHER_LAT;
+  const lng = Number.isFinite(lngRaw) ? lngRaw : WEATHER_LNG;
+  const cacheKey = `magma:data:weather:${lat.toFixed(2)},${lng.toFixed(2)}`;
+  const cached = await env.magma_cache.get(cacheKey);
   if (cached) {
     try {
       return json(env, request, JSON.parse(cached));
@@ -938,7 +1093,7 @@ async function handleWeather(env: Env, request: Request): Promise<Response> {
   }
   try {
     const res = await fetch(
-      `https://api.open-meteo.com/v1/forecast?latitude=${WEATHER_LAT}&longitude=${WEATHER_LNG}` +
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}` +
         '&current=precipitation,rain,wind_speed_10m,wind_direction_10m&timezone=Asia%2FJakarta',
       { headers: { Accept: 'application/json' } },
     );
@@ -951,9 +1106,11 @@ async function handleWeather(env: Env, request: Request): Promise<Response> {
       wind_speed_kmh: Number(cur.wind_speed_10m ?? 0),
       wind_direction_deg: Number(cur.wind_direction_10m ?? 0),
       observed_at: String(cur.time ?? ''),
-      source: 'Open-Meteo · koordinat puncak Gunung Bromo',
+      lat,
+      lng,
+      source: `Open-Meteo · ${lat.toFixed(3)}, ${lng.toFixed(3)}`,
     };
-    await env.magma_cache.put('magma:data:weather', JSON.stringify(body), { expirationTtl: DATA_TTL_S });
+    await env.magma_cache.put(cacheKey, JSON.stringify(body), { expirationTtl: DATA_TTL_S });
     return json(env, request, body);
   } catch {
     return json(env, request, { mode: 'unavailable' }, 502);
@@ -976,10 +1133,12 @@ export default {
           mode: env.MAGMA_APP_ID ? 'live-ready' : 'mock',
           endpoints: [
             'GET /api/volcano/status',
+            'GET /api/volcano/directory',
             'GET /api/volcano/summary',
             'GET /api/volcano/krb',
             'GET /api/volcano/location',
             'GET /api/weather',
+            'GET /api/geoip',
             'GET /api/firms',
             'POST /api/ai/probe',
             'POST /api/ai/answer',
@@ -989,6 +1148,9 @@ export default {
       }
       if (url.pathname === '/api/volcano/status' && request.method === 'GET') {
         return await handleStatus(env, request);
+      }
+      if (url.pathname === '/api/volcano/directory' && request.method === 'GET') {
+        return await handleDirectory(env, request);
       }
       if (url.pathname === '/api/volcano/summary' && request.method === 'GET') {
         return await handleSummary(env, request);
@@ -1001,6 +1163,9 @@ export default {
       }
       if (url.pathname === '/api/weather' && request.method === 'GET') {
         return await handleWeather(env, request);
+      }
+      if (url.pathname === '/api/geoip' && request.method === 'GET') {
+        return await handleGeoIp(env, request);
       }
       if (url.pathname === '/api/firms' && request.method === 'GET') {
         return await handleFirms(env, request);

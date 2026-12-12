@@ -16,6 +16,8 @@ Daftar di bawah dihasilkan langsung dari `package.json` + `node_modules`
 | lucide-react | 0.544.0 | ISC |
 | @capacitor/core | 9.1.1 | MIT |
 | @capacitor/android | 9.1.1 | MIT |
+| @capacitor/geolocation | 9.0.0 | MIT |
+| @capacitor/local-notifications | 9.0.0 | MIT |
 
 ## Dependensi pengembangan / build
 
@@ -42,7 +44,7 @@ Daftar di bawah dihasilkan langsung dari `package.json` + `node_modules`
 |---|---|---|---|
 | MAGMA Indonesia (PVMBG) | Status aktivitas gunung & KRB (integrasi server-side) | API resmi hackathon — **bukan kanal peringatan resmi PVMBG** | Ditampilkan di tiap layar data |
 | OpenStreetMap contributors | Jaringan jalan (Overpass API) + titik kumpul | **ODbL 1.0** | `© OpenStreetMap contributors` di peta & docs |
-| Open-Meteo | Elevasi titik kumpul (Elevation API) | CC BY 4.0 (terbuka, tanpa kunci) | Dicatat di pipeline & docs |
+| Open-Meteo | Elevasi titik kumpul (Elevation API) + cuaca lokasi aktif (Forecast API) | CC BY 4.0 (terbuka, tanpa kunci) | Dicatat di pipeline & docs |
 | NASA FIRMS | Anomali termal satelit (opsional) | Akses terbuka dengan API key gratis | Ditampilkan di halaman Data |
 | MapLibre GL JS (basemap OSM) | Render peta | Tiles: `© OpenStreetMap contributors` | Attribution bawaan peta |
 

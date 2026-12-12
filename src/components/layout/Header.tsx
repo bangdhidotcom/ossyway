@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import { cn } from '../common/cn'
 import Logo from './Logo'
+import DownloadApp from '../common/DownloadApp'
 import { useHazardStore } from '../../state/hazardStore'
 
 /**
@@ -27,8 +28,23 @@ const NAV = [
 
 export default function Header({ volcanoStatusLabel, summitRainMmPerH }: HeaderProps = {}) {
   const store = useHazardStore()
-  const statusLabel = volcanoStatusLabel ?? store.volcanoStatus.levelLabel
-  const rainMmPerH = summitRainMmPerH ?? store.weather.summit_rain_mm_h
+  // Status pill ikut area aktif: Bromo = status VAR Worker; area lain = level
+  // direktori live MAGMA (bila ada), selain itu label jujur.
+  const areaDir =
+    store.activeArea.id === 'bromo'
+      ? undefined
+      : store.directory.find(
+          (d) =>
+            d.name.toLowerCase().replace(/^gunung\s+/, '') ===
+            store.activeArea.name.replace('Gunung ', '').toLowerCase(),
+        )
+  const statusLabel =
+    volcanoStatusLabel ??
+    (store.activeArea.id === 'bromo'
+      ? store.volcanoStatus.levelLabel
+      : areaDir?.levelLabel ?? 'BELUM TERPANTAU')
+  // Hujan mengikuti lokasi aktif (live bila tersedia) — fallback ke sintetis.
+  const rainMmPerH = summitRainMmPerH ?? store.liveWeather?.rain_mm_h ?? store.weather.summit_rain_mm_h
   const rainDisplay = Math.trunc(rainMmPerH)
   return (
     <header className="sticky top-0 z-50 border-b border-line bg-surface shadow-dark">
@@ -60,14 +76,20 @@ export default function Header({ volcanoStatusLabel, summitRainMmPerH }: HeaderP
           ))}
         </nav>
 
-        {/* §3.1 — pill status kuning di kanan header */}
-        <span
-          role="status"
-          className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-hazard px-3 py-1 font-mono text-caption font-bold text-obsidian"
-        >
-          <span aria-hidden>●</span>
-          {statusLabel} · Hujan Hulu: {rainDisplay} mm/jam
-        </span>
+        {/* Kanan: tombol unduh APK (≥sm — di mobile tersedia di panel Home &
+            halaman Data) + pill status kuning §3.1 */}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className="hidden sm:block">
+            <DownloadApp compact />
+          </div>
+          <span
+            role="status"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-hazard px-3 py-1 font-mono text-caption font-bold text-obsidian"
+          >
+            <span aria-hidden>●</span>
+            {statusLabel} · Hujan Hulu: {rainDisplay} mm/jam
+          </span>
+        </div>
       </div>
     </header>
   )

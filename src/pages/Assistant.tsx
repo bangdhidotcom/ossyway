@@ -106,7 +106,7 @@ export default function Assistant() {
       distanceToSummitKm: store.distanceToSummitKm,
       inLaharCorridor: store.inLaharCorridor,
       inAshSector: store.inAshSector,
-      rainHuluMmH: store.weather.summit_rain_mm_h,
+      rainHuluMmH: store.liveWeather?.rain_mm_h ?? store.weather.summit_rain_mm_h,
       hazardLayers: store.hazardLayers,
       routeOptions: routes,
       shelters: store.shelters,

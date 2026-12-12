@@ -119,7 +119,7 @@ export default function Shelters() {
             }
             return (
               <Card key={shelter.id} as="li" title={shelter.name} badge={badge}>
-                {shelterLines(shelter, store.weather.wind_direction_deg).map((line) => (
+                {shelterLines(shelter, store.liveWeather?.wind_direction_deg ?? store.weather.wind_direction_deg).map((line) => (
                   <p key={line} className="text-caption text-muted">
                     {line}
                   </p>

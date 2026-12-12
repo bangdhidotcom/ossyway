@@ -14,7 +14,6 @@ import type { ContextPayload, FieldReport, HazardLayer, HazardType, RoadGraph, S
 import {
   DEFAULT_USER_LOCATION,
   MOCK_DATA_AS_OF,
-  SUMMIT_COORDS,
   SYNTHETIC_FIELD_REPORT_EXAMPLE,
   SYNTHETIC_HAZARD_LAYERS,
   LIVE_SHELTERS,
@@ -34,7 +33,20 @@ import {
 } from '../lib/routing'
 import { DEFAULT_FIELD_CONSTRAINTS, toWibTimeLabel } from '../lib/contextBuilder'
 import { DEFAULT_SELECTED_CHIPS, type ProbeSpec } from '../lib/probe'
-import { getVolcanoStatus } from '../lib/magmaClient'
+import { getVolcanoStatus, getWeather, getVolcanoDirectory, type WeatherLive, type VolcanoDirectoryEntry } from '../lib/magmaClient'
+import { Capacitor } from '@capacitor/core'
+import { areaById, findAreaForLocation, type VolcanoArea } from '../lib/areas'
+import { loadGraphFromUrl, loadSheltersFromUrl } from '../lib/roadGraphLoader'
+import { notifyIfLevelRose, notifyIfVarChanged } from '../lib/notify'
+import {
+  fetchGpsLocation,
+  fetchIpLocation,
+  loadSavedLocation,
+  pushHistory,
+  saveLocation,
+  type LocationRecord,
+  type LocationSource,
+} from '../lib/location'
 
 /** Chip §3.2 → `FieldReport.type` §6.1 (chip laporan dari probe /assistant). */
 const CHIP_TO_REPORT_TYPE: Record<string, FieldReport['type']> = {
@@ -91,7 +103,19 @@ export interface HazardStoreValue {
   volcanoStatus: VolcanoStatus
   volcanoMode: 'mock' | 'live'
   weather: typeof SYNTHETIC_WEATHER
+  /** Cuaca live mengikuti lokasi aktif (null = belum/tak terjangkau). */
+  liveWeather: WeatherLive | null
   dataAsOf: string
+  // --- lokasi aktif (12 Des: GPS/IP/pin + riwayat) ---
+  locationSource: LocationSource
+  locationLabel: string | null
+  locationHistory: LocationRecord[]
+  /** Direktori gunung live (MAGMA v2) — kosong bila belum terjangkau. */
+  directory: VolcanoDirectoryEntry[]
+  /** Area gunung aktif (multi-jalur): graph & titik kumpul ikut area ini. */
+  activeArea: VolcanoArea
+  areaLoading: boolean
+  setArea: (id: string) => void
   // --- turunan §3.1 ---
   userHits: HazardType[]
   inLaharCorridor: boolean
@@ -111,11 +135,17 @@ export interface HazardStoreValue {
   toggleLayer: (id: string) => void
   setMarkingActive: (active: boolean) => void
   toggleBlockEdge: (edgeId: string) => void
-  setUserLocation: (coords: LngLat) => void
+  /** Atur lokasi aktif (default sumber = pin manual). */
+  setUserLocation: (coords: LngLat, source?: LocationSource, label?: string) => void
   selectShelter: (id: string | null) => void
   addFieldReport: (input: FieldReportInput) => FieldReport
   /** Hitung ulang rute dengan constraint berbeda (mis. moda jalan kaki). */
   routesFor: (fieldConstraints: ContextPayload['field_constraints']) => RouteOptionDetailed[]
+  // --- aksi lokasi (12 Des) ---
+  useGps: () => Promise<boolean>
+  useIp: () => Promise<boolean>
+  refreshLocation: () => Promise<void>
+  clearLocationHistory: () => void
 }
 
 const HazardStoreContext = createContext<HazardStoreValue | null>(null)
@@ -165,11 +195,34 @@ export function HazardStoreProvider({
   /** Jaringan jalan nyata (OSM) — dimuat main.tsx sebelum render. */
   initialRoadGraph: RoadGraph
 }) {
-  // Lokasi awal = titik default mockup §6.3 (8.4 km dari puncak).
-  const [userLocation, setUserLocationState] = useState<LngLat>([...DEFAULT_USER_LOCATION] as LngLat)
-  const [hazardLayers] = useState<HazardLayer[]>(SYNTHETIC_HAZARD_LAYERS)
-  const [roadGraph] = useState<RoadGraph>(initialRoadGraph)
-  const [baseShelters] = useState<Shelter[]>(LIVE_SHELTERS)
+  // Lokasi awal = tersimpan (localStorage) bila ada, selain itu titik default
+  // mockup §6.3 (8.4 km dari puncak). Sumber & riwayat ikut dimuat.
+  const [savedInit] = useState(() => loadSavedLocation())
+  const [userLocation, setUserLocationState] = useState<LngLat>(
+    () => (savedInit ? ([...savedInit.coords] as LngLat) : ([...DEFAULT_USER_LOCATION] as LngLat)),
+  )
+  const [locationSource, setLocationSource] = useState<LocationSource>(savedInit?.source ?? 'default')
+  const [locationLabel, setLocationLabel] = useState<string | null>(savedInit?.label ?? null)
+  const [locationHistory, setLocationHistory] = useState<LocationRecord[]>(savedInit?.history ?? [])
+  const [liveWeather, setLiveWeather] = useState<WeatherLive | null>(null)
+  const [directory, setDirectory] = useState<VolcanoDirectoryEntry[]>([])
+  const [allHazardLayers] = useState<HazardLayer[]>(SYNTHETIC_HAZARD_LAYERS)
+  const [roadGraph, setRoadGraph] = useState<RoadGraph>(initialRoadGraph)
+  const [baseShelters, setBaseShelters] = useState<Shelter[]>(LIVE_SHELTERS)
+
+  // --- Area gunung aktif (multi-jalur, 12 Des) ---
+  const [activeAreaId, setActiveAreaId] = useState<string>('bromo')
+  const [areaLoading, setAreaLoading] = useState(false)
+  const activeArea = useMemo(() => areaById(activeAreaId), [activeAreaId])
+
+  // Zona bahaya (KRB/abu/lahar) = poligon sintetis kawasan Bromo. Di luar
+  // area Bromo poligon itu TIDAK berlaku → kosongkan (jujur): rute & peta tidak
+  // menampilkan zona palsu. Zona live per lokasi tetap ada di halaman Data
+  // (`GET /api/volcano/location`, point-in-polygon MAGMA).
+  const hazardLayers = useMemo(
+    () => (activeAreaId === 'bromo' ? allHazardLayers : []),
+    [activeAreaId, allHazardLayers],
+  )
 
   // §D11 — laporan awal = contoh §5.4 (jembatan Kali Selatan, unverified).
   const [fieldReports, setFieldReports] = useState<FieldReport[]>([{ ...SYNTHETIC_FIELD_REPORT_EXAMPLE }])
@@ -210,6 +263,10 @@ export function HazardStoreProvider({
         setVolcanoStatus(res.status)
         setVolcanoMode(res.mode)
         setDataAsOf(res.data_as_of)
+        // Notifikasi lokal (tugas 4, tanpa kredensial): hanya berbunyi bila
+        // level NAIK / laporan VAR berubah dari yang terakhir terlihat.
+        void notifyIfLevelRose(res.status.level, res.status.levelLabel, res.status.name)
+        void notifyIfVarChanged(res.status.summary, res.status.name)
       })
       .catch(() => {
         /* getVolcanoStatus tidak me-throw; biarkan default sintetis */
@@ -219,10 +276,22 @@ export function HazardStoreProvider({
     }
   }, [])
 
+  // Direktori gunung live (tugas multi-gunung) — sekali per sesi (client
+  // cache 10 menit di magmaClient), gagal → array kosong (label jujur).
+  useEffect(() => {
+    let cancelled = false
+    getVolcanoDirectory().then((res) => {
+      if (!cancelled && res.entries.length > 0) setDirectory(res.entries)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   // --- Turunan §3.1 -------------------------------------------------------
   const distanceToSummitKm = useMemo(
-    () => round1(turf.distance(userLocation, SUMMIT_COORDS, { units: 'kilometers' })),
-    [userLocation],
+    () => round1(turf.distance(userLocation, activeArea.peak, { units: 'kilometers' })),
+    [userLocation, activeArea],
   )
 
   const userHits = useMemo(() => userHazardHits(userLocation, hazardLayers), [userLocation, hazardLayers])
@@ -280,10 +349,145 @@ export function HazardStoreProvider({
     setUserBlockedEdges((prev) => (prev.includes(edgeId) ? prev.filter((x) => x !== edgeId) : [...prev, edgeId]))
   }, [])
 
-  const setUserLocation = useCallback((coords: LngLat) => {
-    setUserLocationState([coords[0], coords[1]])
-    setSelectedShelterId(null)
-  }, [])
+  // --- Lokasi aktif (12 Des: GPS/IP/pin + riwayat + cache) ----------------
+  const applyLocation = useCallback(
+    (coords: LngLat, source: LocationSource, label: string | null, addToHistory: boolean) => {
+      const c: LngLat = [coords[0], coords[1]]
+      setUserLocationState(c)
+      setLocationSource(source)
+      setLocationLabel(label)
+      setSelectedShelterId(null)
+      if (addToHistory) {
+        setLocationHistory((prev) => pushHistory(prev, { coords: c, source, label, at: Date.now() }))
+      }
+    },
+    [],
+  )
+
+  // Pin manual (klik peta) → lokasi aktif terbaru; semua data ikut mengikuti.
+  const setUserLocation = useCallback(
+    (coords: LngLat, source: LocationSource = 'pin', label?: string) => {
+      applyLocation(coords, source, label ?? null, true)
+    },
+    [applyLocation],
+  )
+
+  const useGps = useCallback(async (): Promise<boolean> => {
+    const coords = await fetchGpsLocation()
+    if (!coords) return false
+    applyLocation(coords, 'gps', 'lokasi perangkat', true)
+    return true
+  }, [applyLocation])
+
+  const useIp = useCallback(async (): Promise<boolean> => {
+    const res = await fetchIpLocation()
+    if (!res) return false
+    applyLocation(res.coords, 'ip', res.label, true)
+    return true
+  }, [applyLocation])
+
+  const refreshLocation = useCallback(async () => {
+    if (locationSource === 'gps') await useGps()
+    else if (locationSource === 'ip') await useIp()
+    // 'pin' & 'default' → manual, tidak di-refresh otomatis
+  }, [locationSource, useGps, useIp])
+
+  const clearLocationHistory = useCallback(() => setLocationHistory([]), [])
+
+  // Cache: simpan lokasi aktif + riwayat setiap berubah.
+  useEffect(() => {
+    saveLocation({
+      coords: userLocation,
+      source: locationSource,
+      label: locationLabel,
+      at: Date.now(),
+      history: locationHistory,
+    })
+  }, [userLocation, locationSource, locationLabel, locationHistory])
+
+  // Inisialisasi: APK → GPS (fallback IP); web → IP. Lokasi tersimpan dengan
+  // sumber 'default' (warisan reload pertama) TETAP dicari ulang — hanya sumber
+  // eksplisit (pin/gps/ip) yang dihormati sebagai pilihan pengguna.
+  useEffect(() => {
+    if (savedInit && savedInit.source !== 'default') return
+    let cancelled = false
+    const boot = async () => {
+      if (Capacitor.isNativePlatform()) {
+        const ok = await useGps()
+        if (!ok && !cancelled) await useIp()
+      } else {
+        await useIp()
+      }
+    }
+    void boot()
+    return () => {
+      cancelled = true
+    }
+  }, [savedInit, useGps, useIp])
+
+  // Perbarui berkala (5 menit) untuk sumber ip/gps agar data tetap segar.
+  useEffect(() => {
+    if (locationSource !== 'ip' && locationSource !== 'gps') return
+    const id = window.setInterval(() => {
+      void refreshLocation()
+    }, 5 * 60 * 1000)
+    return () => window.clearInterval(id)
+  }, [locationSource, refreshLocation])
+
+  // Cuaca live mengikuti lokasi aktif (zona bahaya & FIRMS diambil per halaman).
+  useEffect(() => {
+    let cancelled = false
+    getWeather(userLocation[1], userLocation[0])
+      .then((w) => {
+        if (!cancelled) setLiveWeather(w)
+      })
+      .catch(() => {
+        /* biarkan null — label jujur di UI */
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [userLocation])
+
+  // --- Area gunung: deteksi dari lokasi (multi-jalur, 12 Des) -------------
+  // Lokasi masuk radius area → area aktif berganti → graph & rute ikut.
+  // Hanya dipicu perubahan lokasi (bukan perubahan area) agar pilihan area
+  // eksplisit tidak "ditimpa" kembali oleh lokasi lama.
+  useEffect(() => {
+    const found = findAreaForLocation(userLocation)
+    if (found && found.id !== activeAreaId) setActiveAreaId(found.id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userLocation])
+
+  // Muat graph + titik kumpul area saat berganti (Bromo sudah termuat boot).
+  useEffect(() => {
+    if (activeAreaId === 'bromo') {
+      setRoadGraph(initialRoadGraph)
+      setBaseShelters(LIVE_SHELTERS)
+      return
+    }
+    let cancelled = false
+    setAreaLoading(true)
+    const area = areaById(activeAreaId)
+    Promise.all([
+      loadGraphFromUrl(area.graphFile),
+      area.shelterFile ? loadSheltersFromUrl(area.shelterFile) : Promise.resolve(LIVE_SHELTERS),
+    ])
+      .then(([g, s]) => {
+        if (cancelled) return
+        setRoadGraph(g)
+        setBaseShelters(s.length > 0 ? s : LIVE_SHELTERS)
+      })
+      .catch(() => {
+        /* gagal muat → pertahankan graph lama (UI tetap jalan) */
+      })
+      .finally(() => {
+        if (!cancelled) setAreaLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [activeAreaId, initialRoadGraph])
 
   const selectShelter = useCallback((id: string | null) => setSelectedShelterId(id), [])
 
@@ -318,7 +522,15 @@ export function HazardStoreProvider({
     volcanoStatus,
     volcanoMode,
     weather: SYNTHETIC_WEATHER,
+    liveWeather,
     dataAsOf,
+    locationSource,
+    locationLabel,
+    locationHistory,
+    directory,
+    activeArea,
+    areaLoading,
+    setArea: setActiveAreaId,
     userHits,
     inLaharCorridor,
     inAshSector,
@@ -336,6 +548,10 @@ export function HazardStoreProvider({
     selectShelter,
     addFieldReport,
     routesFor,
+    useGps,
+    useIp,
+    refreshLocation,
+    clearLocationHistory,
   }
 
   return <HazardStoreContext.Provider value={value}>{children}</HazardStoreContext.Provider>

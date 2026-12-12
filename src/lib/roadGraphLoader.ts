@@ -12,7 +12,7 @@
  * File auto-generated: `python scripts/pipeline/build_live_graph.py`.
  * Sumber: OpenStreetMap contributors (ODbL).
  */
-import type { RoadGraph } from './types'
+import type { RoadGraph, Shelter } from './types'
 
 const GRAPH_URL = '/data/road_graph.json'
 
@@ -40,4 +40,24 @@ export function loadRoadGraph(): Promise<RoadGraph> {
       throw err
     })
   return pending
+}
+
+/** Muat graph area tertentu (multi-gunung, 12 Des) — tanpa cache global. */
+export function loadGraphFromUrl(url: string): Promise<RoadGraph> {
+  return fetch(url)
+    .then((r) => {
+      if (!r.ok) throw new Error(`graph HTTP ${r.status}`)
+      return r.json()
+    })
+    .then(validate)
+}
+
+/** Muat titik kumpul area tertentu (`shelters_<id>.json`). */
+export function loadSheltersFromUrl(url: string): Promise<Shelter[]> {
+  return fetch(url)
+    .then((r) => {
+      if (!r.ok) throw new Error(`shelter HTTP ${r.status}`)
+      return r.json()
+    })
+    .then((raw) => (Array.isArray(raw) ? (raw as Shelter[]) : []))
 }

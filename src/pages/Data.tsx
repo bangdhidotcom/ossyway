@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import Panel from '../components/common/Panel'
 import Card from '../components/common/Card'
+import DownloadApp from '../components/common/DownloadApp'
 import { useHazardStore } from '../state/hazardStore'
 import { SYNTHETIC_TELEMETRY, SYNTHETIC_WEATHER } from '../lib/syntheticDataset'
 import { getWeather, getFirmsHotspots, getHazardLocation } from '../lib/magmaClient'
+import { sourceLabel } from '../lib/location'
 import type { WeatherLive, FirmsLive, HazardLocationResponse } from '../lib/magmaClient'
 import type { TelemetryLog } from '../lib/types'
 
@@ -17,8 +19,6 @@ import type { TelemetryLog } from '../lib/types'
  * baris jujur jatuh ke label pratinjau (bukan angka karangan).
  */
 const MANIFEST_URL = '/data/manifest.json'
-// Titik acuan zona bahaya = puncak Gunung Bromo (koordinat sama dgn Worker).
-const STUDY_POINT = { lat: -7.942, lng: 112.95 }
 
 /** Label awalan baris pipeline — mockup §3.4 memakai nama sumber gabungan. */
 const PIPELINE_PREFIX: Record<string, string> = {
@@ -48,6 +48,7 @@ interface ManifestShape {
 
 export default function Data() {
   const store = useHazardStore()
+  const [activeLng, activeLat] = store.userLocation
   const [manifest, setManifest] = useState<ManifestShape | null>(null)
   const [manifestMissing, setManifestMissing] = useState(false)
   const [weather, setWeather] = useState<WeatherLive | null>(null)
@@ -72,14 +73,15 @@ export default function Data() {
     }
   }, [])
 
-  // Data live Fase 1 (11 Des): cuaca puncak + titik panas FIRMS + zona bahaya
-  // titik studi — semuanya lewat Worker (server-side). Gagal → null (label jujur).
+  // Data live: cuaca + titik panas FIRMS + zona bahaya di LOKASI AKTIF —
+  // semuanya lewat Worker (server-side), ikut saat lokasi berubah.
+  // Gagal → null (label jujur).
   useEffect(() => {
     let cancelled = false
     Promise.all([
-      getWeather(),
-      getFirmsHotspots(),
-      getHazardLocation(STUDY_POINT.lat, STUDY_POINT.lng),
+      getWeather(activeLat, activeLng),
+      getFirmsHotspots(activeLat, activeLng),
+      getHazardLocation(activeLat, activeLng),
     ]).then(([w, f, h]) => {
       if (cancelled) return
       if (w) setWeather(w)
@@ -90,7 +92,7 @@ export default function Data() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [activeLat, activeLng])
 
   // Pipeline: baris FIRMS & hujan naik ke [OK] live bila data terbaru diterima.
   const telemetry = SYNTHETIC_TELEMETRY.map((t) => {
@@ -114,10 +116,16 @@ export default function Data() {
 
   const volcano = hazardLoc?.data?.volcano
   const quakeKelas = hazardLoc?.data?.earthquake?.kelas?.replace('Kawasan Rawan Bencana ', '')
+  const gerak = hazardLoc?.data?.ground_movement?.unsur
+  const wilayah = [hazardLoc?.data?.provinsi, hazardLoc?.data?.kab_kota].filter(Boolean).join('/')
+  // Zona per lokasi aktif — tampilkan APA ADANYA yang tersedia (MAGMA
+  // geohazard mengembalikan gunung + gerak tanah + gempa per koordinat).
   const zoneLabel = volcano
-    ? `${volcano.namobj ?? '?'} · Gempa ${quakeKelas ?? '—'} · Gerak Tanah ${hazardLoc?.data?.ground_movement?.unsur ?? '—'}`
+    ? `${volcano.namobj ?? '?'} · Gempa ${quakeKelas ?? '—'} · Gerak Tanah ${gerak ?? '—'}`
     : locLoaded
-      ? 'Tidak tersedia'
+      ? wilayah
+        ? `Di luar kawasan gunung berapi · ${wilayah} · Gempa ${quakeKelas ?? '—'} · Gerak Tanah ${gerak ?? '—'}`
+        : 'Tidak tersedia'
       : 'Memuat…'
 
   return (
@@ -127,8 +135,24 @@ export default function Data() {
         <p className="text-caption text-muted">Log sinkronisasi otomatis GitHub Actions.</p>
         {/* Status resmi + sumber + timestamp (§2.1.8 — wajib di layar data) */}
         <p className="mt-1 font-mono text-caption text-muted">
-          {store.volcanoStatus.name} · {store.volcanoStatus.levelLabel} · Sumber: {store.volcanoStatus.source} ·
-          Diperbarui {store.dataAsOf}
+          {store.activeArea.id === 'bromo'
+            ? `${store.volcanoStatus.name} · ${store.volcanoStatus.levelLabel} · Sumber: ${store.volcanoStatus.source} · Diperbarui ${store.dataAsOf}`
+            : (() => {
+                const d = store.directory.find(
+                  (x) =>
+                    x.name.toLowerCase().replace(/^gunung\s+/, '') ===
+                    store.activeArea.name.replace('Gunung ', '').toLowerCase(),
+                )
+                return d
+                  ? `${d.name} · ${d.levelLabel}${d.since ? ` · sejak ${d.since}` : ''} · Sumber: MAGMA Indonesia, PVMBG`
+                  : `${store.activeArea.name} · status belum terpantau OSSYWAY — pengembangan lanjutan`
+              })()}
+        </p>
+        {/* Lokasi aktif yang menggerakkan seluruh data di halaman ini */}
+        <p className="mt-1 font-mono text-caption text-sky">
+          Lokasi aktif: {activeLat.toFixed(4)}, {activeLng.toFixed(4)} · sumber{' '}
+          {sourceLabel(store.locationSource)}
+          {store.locationLabel ? ` · ${store.locationLabel}` : ''}
         </p>
       </header>
 
@@ -200,6 +224,9 @@ export default function Data() {
           </p>
         )}
       </Panel>
+
+      {/* Unduh aplikasi Android — permintaan 12 Des 2026 */}
+      <DownloadApp />
 
       <Card>
         <p className="text-caption text-muted">

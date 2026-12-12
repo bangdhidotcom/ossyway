@@ -1,9 +1,12 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Bot, TriangleAlert } from 'lucide-react'
+import { Bell, BellOff, Bot, Crosshair, Globe, History, TriangleAlert } from 'lucide-react'
 import Panel from '../components/common/Panel'
 import Card from '../components/common/Card'
 import Button from '../components/common/Button'
+import DownloadApp from '../components/common/DownloadApp'
+import VolcanoDirectory from '../components/common/VolcanoDirectory'
+import { AREAS } from '../lib/areas'
 import { cn } from '../components/common/cn'
 import Attribution from '../components/layout/Attribution'
 import HazardMap from '../components/map/HazardMap'
@@ -11,7 +14,19 @@ import LayerLegend from '../components/map/LayerLegend'
 import FieldReportsLayer from '../components/map/FieldReportsLayer'
 import { REPORT_TYPE_LABEL } from '../components/map/layers'
 import { useHazardStore } from '../state/hazardStore'
+import { sourceLabel } from '../lib/location'
+import { ensurePermission, hasPermission, notifyHazard } from '../lib/notify'
 import { krbLevelForPoint, type RouteOptionDetailed } from '../lib/routing'
+
+/** Label "x mnt/jam/hari lalu" untuk riwayat lokasi. */
+function timeAgo(ts: number): string {
+  const m = Math.floor(Math.max(0, Date.now() - ts) / 60000)
+  if (m < 1) return 'baru saja'
+  if (m < 60) return `${m} mnt lalu`
+  const h = Math.floor(m / 60)
+  if (h < 24) return `${h} jam lalu`
+  return `${Math.floor(h / 24)} hari lalu`
+}
 
 /**
  * Layar 1 — `/` (Peta Koridor Utama / Live Hazard & Route Map), blueprint §3.1.
@@ -44,13 +59,43 @@ export default function Home() {
   // semua info tetap termuat tanpa scroll — pindah bagian lewat tab.
   const [tab, setTab] = useState<'lokasi' | 'kumpul' | 'sumber'>('lokasi')
 
-  const zoneText = [
-    store.userHits.includes('krb')
-      ? `dalam KRB ${krbLevelForPoint(store.userLocation, store.hazardLayers) ?? ''}`.trim()
-      : 'luar KRB',
-    store.userHits.includes('abu') ? 'dalam sektor abu' : 'luar sektor abu',
-    store.userHits.includes('lahar') ? 'dalam koridor lahar' : 'luar koridor lahar',
-  ].join(' · ')
+  // Peringatan lokal (tugas 4): status izin notifikasi di perangkat ini.
+  const [alertOn, setAlertOn] = useState<boolean>(() => hasPermission())
+  async function enableAlerts() {
+    const ok = await ensurePermission()
+    setAlertOn(ok)
+    if (ok) {
+      await notifyHazard(
+        'Peringatan OSSYWAY aktif',
+        'Anda akan diberi tahu saat status gunung naik level. Sumber: MAGMA Indonesia, PVMBG.',
+      )
+    }
+  }
+
+  // Status tampil per area aktif: Bromo = status VAR lengkap dari Worker;
+  // area lain = level dari direktori live MAGMA (bila ada), selain itu jujur.
+  const areaDir = store.directory.find(
+    (d) =>
+      d.name.toLowerCase().replace(/^gunung\s+/, '') ===
+      store.activeArea.name.replace('Gunung ', '').toLowerCase(),
+  )
+  const statusLine =
+    store.activeArea.id === 'bromo'
+      ? 'Status: WASPADA LINTASAN'
+      : areaDir
+        ? `Status: ${areaDir.levelLabel}${areaDir.since ? ` · sejak ${areaDir.since}` : ''}`
+        : `Status ${store.activeArea.name}: belum terpantau OSSYWAY — pengembangan lanjutan`
+
+  const zoneText =
+    store.activeArea.id === 'bromo'
+      ? [
+          store.userHits.includes('krb')
+            ? `dalam KRB ${krbLevelForPoint(store.userLocation, store.hazardLayers) ?? ''}`.trim()
+            : 'luar KRB',
+          store.userHits.includes('abu') ? 'dalam sektor abu' : 'luar sektor abu',
+          store.userHits.includes('lahar') ? 'dalam koridor lahar' : 'luar koridor lahar',
+        ].join(' · ')
+      : `zona bahaya kawasan ${store.activeArea.name} — pengembangan lanjutan (cek zona live di tab Data)`
 
   // §3.1 daftar: 3 opsi teratas (mockup §3.1: R1 Balai 4,2/12 · R2 GOR 6,8/19
   // · R3 Lapangan 3,1/9 — ketiganya harus tampil).
@@ -92,7 +137,7 @@ export default function Home() {
         <Panel
           title="RINGKASAN LOKASI ANDA"
           actions={
-            <span className="rounded-full border border-signal/50 bg-signal/15 px-2.5 py-0.5 font-mono text-caption font-semibold text-sky">
+            <span className="inline-flex items-center rounded-full border border-signal/50 bg-signal/15 px-3 py-1 font-mono text-[13px] font-semibold leading-5 text-sky">
               {store.distanceToSummitKm} km dari puncak
             </span>
           }
@@ -139,17 +184,154 @@ export default function Home() {
             hidden={tab !== 'lokasi'}
             className="flex flex-col gap-4"
           >
+            {/* Kontrol lokasi aktif (12 Des): sumber + GPS/IP + riwayat */}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-caption font-semibold tracking-wide text-muted">
+                  LOKASI AKTIF
+                </span>
+                <span className="rounded-full border border-sky/40 bg-sky/10 px-2.5 py-0.5 font-mono text-caption font-semibold text-sky">
+                  {sourceLabel(store.locationSource)}
+                  {store.locationLabel ? ` · ${store.locationLabel}` : ''}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="ghost" size="sm" iconLeft={Crosshair} onClick={() => void store.useGps()}>
+                  GPS
+                </Button>
+                <Button variant="ghost" size="sm" iconLeft={Globe} onClick={() => void store.useIp()}>
+                  IP
+                </Button>
+              </div>
+              <p className="text-caption text-muted">
+                Klik peta untuk menaruh <span className="text-ink">pin manual</span> — zona bahaya,
+                cuaca, dan rute langsung ikut lokasi itu.
+              </p>
+            </div>
+
+            {/* Peringatan lokal (tugas 4, tanpa kredensial): izin notifikasi */}
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-caption font-semibold tracking-wide text-muted">
+                  PERINGATAN LOKAL
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void enableAlerts()}
+                  aria-pressed={alertOn}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-caption font-semibold transition-colors',
+                    alertOn
+                      ? 'border-sky/50 bg-sky/10 text-sky'
+                      : 'border-line bg-obsidian text-muted hover:border-sky/40 hover:text-ink',
+                  )}
+                >
+                  {alertOn ? <Bell size={13} aria-hidden /> : <BellOff size={13} aria-hidden />}
+                  {alertOn ? 'AKTIF' : 'AKTIFKAN'}
+                </button>
+              </div>
+              <p className="text-caption text-muted">
+                Notifikasi saat status gunung <span className="text-ink">NAIK level</span> atau ada
+                laporan baru — dikirim dari perangkat Anda (tanpa server push).
+              </p>
+            </div>
+
+            {/* Pemilih area gunung (multi-jalur, 12 Des) + direktori live */}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-caption font-semibold tracking-wide text-muted">
+                  AREA JALUR EVAKUASI
+                </span>
+                {store.areaLoading && (
+                  <span className="font-mono text-caption text-sky">memuat…</span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {AREAS.map((a) => {
+                  const active = a.id === store.activeArea.id
+                  return (
+                    <button
+                      key={a.id}
+                      type="button"
+                      onClick={() => store.setArea(a.id)}
+                      aria-pressed={active}
+                      className={cn(
+                        'flex items-center justify-between gap-1.5 rounded-card border px-2.5 py-1.5 text-left text-caption transition-colors',
+                        active
+                          ? 'border-sky/60 bg-sky/10 font-semibold text-sky'
+                          : 'border-line bg-obsidian text-muted hover:border-sky/30 hover:text-ink',
+                      )}
+                    >
+                      <span className="truncate">{a.name.replace('Gunung ', '')}</span>
+                      <span className="shrink-0 font-mono text-[10px] opacity-70">
+                        {a.province.split(' ')[0]}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+              <p className="text-caption text-muted">
+                Jaringan jalan OSM + titik kumpul ikut berganti saat area berganti. Gunung lain =
+                <span className="text-ink"> pengembangan lanjutan</span>.
+              </p>
+            </div>
+
+            {/* Direktori gunung live (MAGMA v2 /api/volcano/list) */}
+            <VolcanoDirectory activeAreaId={store.activeArea.id} onPick={store.setArea} />
+
+            {/* Riwayat lokasi — untuk posko menavigasi pelapor terjebak */}
+            {store.locationHistory.length > 0 && (
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="flex items-center gap-1.5 text-caption font-semibold tracking-wide text-muted">
+                    <History size={13} aria-hidden /> RIWAYAT LOKASI
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={store.clearLocationHistory}
+                    className="text-caption text-muted underline-offset-2 hover:text-ink hover:underline"
+                  >
+                    Bersihkan
+                  </button>
+                </div>
+                <ul role="list" className="flex flex-col gap-1.5">
+                  {store.locationHistory.slice(0, 5).map((h) => (
+                    <li key={h.at}>
+                      <button
+                        type="button"
+                        onClick={() => store.setUserLocation(h.coords, h.source, h.label ?? undefined)}
+                        className="flex w-full items-center justify-between gap-2 rounded-card border border-line bg-obsidian px-2.5 py-1.5 text-left transition-colors hover:border-sky/40"
+                      >
+                        <span className="truncate font-mono text-caption text-ink">
+                          {h.coords[1].toFixed(4)}, {h.coords[0].toFixed(4)}
+                        </span>
+                        <span className="shrink-0 text-caption text-muted">
+                          {sourceLabel(h.source)} · {timeAgo(h.at)}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {/* §3.1 — kotak status biru */}
             <div className="flex flex-col gap-1.5">
               <p
                 role="status"
                 className="rounded-card border border-signal/60 bg-signal/15 px-4 py-3 text-sm font-semibold text-sky"
               >
-                Status: WASPADA LINTASAN
+                {statusLine}
               </p>
               <p className="font-mono text-caption text-muted">
                 Posisi Anda: {store.distanceToSummitKm} km dari puncak · {zoneText}
               </p>
+              {store.distanceToSummitKm > store.activeArea.radiusKm && (
+                <p className="font-mono text-caption text-amber-400">
+                  ⚠ Lokasi Anda di luar jaringan {store.activeArea.name} — rute dihitung dari titik
+                  jaringan terdekat. Taruh pin di kawasan gunung untuk rute akurat.
+                </p>
+              )}
             </div>
 
             {/* §3.1 — tombol aksi */}
@@ -171,6 +353,9 @@ export default function Home() {
                   : 'Klik area peta untuk memindah titik Anda; rute dihitung ulang otomatis.'}
               </p>
             </div>
+
+            {/* Unduh APK — tampil di mobile (header menyembunyikan tombol <sm) */}
+            <DownloadApp />
           </div>
 
           {/* Tab 2 — Titik Kumpul ( hasil routing §5.3 ) */}

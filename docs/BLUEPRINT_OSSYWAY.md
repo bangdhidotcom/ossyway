@@ -1,8 +1,8 @@
 # BLUEPRINT EKSEKUSI OSSYWAY
 > **Multi-Hazard Volcanic Evacuation Wayfinder** — aplikasi evakuasi bencana vulkanik multi-ancaman
 > Dokumen acuan tunggal tim implementasi — MAGMA API Hackathon 2026 (Geological Disaster Resilience)
-> Versi: v1.1 · Bahasa: Indonesia
-> Riwayat revisi: v1.1 — model ancaman multi-hazard + laporan lapangan pengguna (permintaan pemilik, 9 Des 2026) · + §8.4 checklist kredensial & akses otomasi
+> Versi: v1.2 · Bahasa: Indonesia
+> Riwayat revisi: v1.1 — model ancaman multi-hazard + laporan lapangan pengguna (permintaan pemilik, 9 Des 2026) · + §8.4 checklist kredensial & akses otomasi · **v1.2 — 5 permintaan 12 Des 2026**: (1) multi-gunung (4 area graph OSM: Bromo/Merapi/Semeru/Sinabung + direktori live `/api/volcano/directory`), (2) UI mobile 375–412px, (3) lokasi aktif (GPS/IP/pin + riwayat, semua data ikut lokasi), (4) notifikasi lokal tanpa kredensial (level naik / VAR berubah), (5) unduh APK same-origin + GitHub Release. Area ≠ Bromo: poligon KRB sintetis disembunyikan (jujur), status dari direktori live.
 > Tanggal acuan: 10–13 Des 2026 (masa dev) · Submit sebelum 14 Des 2026
 
 ---

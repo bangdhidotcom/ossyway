@@ -35,8 +35,8 @@ ossyway-*.png
 diag-*.mjs
 etc.txt
 notes_*.md
-# Cache mentah Overpass (5 MB, bisa diunduh ulang: fetch_osm.py)
-scripts/pipeline/osm_roads_raw.json
+# Cache mentah Overpass (5 MB, bisa diunduh ulang: fetch_osm.py / fetch_osm_multi.py)
+scripts/pipeline/osm_roads_raw*.json
 
 # State lokal Wrangler (miniflare/KV/D1 — bukan bagian repo)
 .wrangler/
@@ -44,3 +44,8 @@ scripts/pipeline/osm_roads_raw.json
 # Signing APK Android (secret — jangan pernah ke-commit)
 ossyway-release.keystore
 .keystore-pass.txt
+
+# Cache build Gradle/Kotlin (bukan bagian repo)
+android/.kotlin/
+android/.gradle/
+android/app/build/

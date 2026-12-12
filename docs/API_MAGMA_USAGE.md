@@ -14,8 +14,10 @@ OSSYWAY mengambil empat sumber data live, **semuanya server-side** (Cloudflare W
 |---|------|--------|-----------------|
 | 1 | Status aktivitas gunung (level I–IV) + laporan aktivitas harian (VAR) | MAGMA v2 | `GET /api/volcano/status`, `GET /api/volcano/summary` |
 | 2 | Zona bahaya per koordinat (vulkanik, gerakan tanah, gempa, tsunami) | MAGMA Geohazard (tanpa token) | `GET /api/volcano/location?lat&lng` |
-| 3 | Curah hujan & angin puncak | Open-Meteo (tanpa kunci) | `GET /api/weather` |
-| 4 | Jumlah titik panas (anomali termal) | NASA FIRMS VIIRS SNPP NRT | `GET /api/firms` |
+| 3 | Curah hujan & angin di **lokasi aktif** | Open-Meteo (tanpa kunci) | `GET /api/weather?lat&lng` |
+| 4 | Jumlah titik panas (anomali termal) di sekitar lokasi aktif | NASA FIRMS VIIRS SNPP NRT | `GET /api/firms?lat&lng` |
+| 5 | **Direktori gunung live** — seluruh gunung api + level (12 Des) | MAGMA v2 | `GET /api/volcano/directory` |
+| 6 | Lokasi pengguna dari IP (web; APK memakai GPS) | Cloudflare `request.cf` | `GET /api/geoip` |
 
 Yang **bukan** diambil dari API (tetap jujur ditampilkan sebagai peta statis):
 poligon KRB & sebaran abu — dokumentasi MAGMA v2 tidak menyediakan poligon KRB
@@ -83,7 +85,8 @@ hanya menandai bahwa klien memakai `public/data/krb.geojson`.
 #### `src/lib/magmaClient.ts`
 - Memanggil **hanya Worker** (`WORKER_URL`), tidak pernah MAGMA langsung.
 - Cache `localStorage` TTL 60 menit; gagal → cache stale → dataset sintetis (mode `mock`).
-- Fase 1 (11 Des): `getWeather()`, `getHazardLocation(lat,lng)`, `getFirmsHotspots()`.
+- Fase 1 (11 Des): `getWeather(lat,lng)`, `getHazardLocation(lat,lng)`, `getFirmsHotspots(lat,lng)`.
+- 12 Des: `getGeoIp()` (lokasi web), `getVolcanoDirectory()` (direktori 69 gunung, cache 10 menit).
 
 #### `workers/ai-proxy.ts`
 - Satu-satunya pemegang secret (`MAGMA_APP_ID`, `MAGMA_SECRET_KEY`, `NASA_FIRMS_API_KEY`,
@@ -100,8 +103,10 @@ hanya menandai bahwa klien memakai `public/data/krb.geojson`.
 | `GET /api/volcano/summary` | idem (cache sama) | Bearer | narasi VAR saja |
 | `GET /api/volcano/krb` | — (tidak ada endpoint poligon KRB di dokumentasi) | — | menandai klien memakai `public/data/krb.geojson` |
 | `GET /api/volcano/location` | `GET /api/public/geohazard/my-location?lat&lng` | tanpa token | point-in-polygon zona bahaya |
-| `GET /api/weather` | `GET api.open-meteo.com/v1/forecast` | tanpa kunci | puncak Bromo (−7.942, 112.95) |
-| `GET /api/firms` | `GET firms.modaps.eosdis.nasa.gov/api/area/csv/...` | MAP_KEY (secret) | bbox Jawa Timur, 3 hari |
+| `GET /api/volcano/directory` | `GET /api/v2/volcano/list` | Bearer | **direktori seluruh gunung** (12 Des): `ga_nama_gapi`, `ga_status` → `level`, `since` → `since`; cache KV 10 menit; tanpa kredensial → `mode:'mock'` + daftar kosong |
+| `GET /api/weather?lat&lng` | `GET api.open-meteo.com/v1/forecast` | tanpa kunci | **mengikuti lokasi aktif** (default puncak Bromo −7.942, 112.95); cache KV per koordinat (dibulatkan 0.01°) |
+| `GET /api/firms?lat&lng` | `GET firms.modaps.eosdis.nasa.gov/api/area/csv/...` | MAP_KEY (secret) | bbox ±1,25°/±1,5° dari lokasi aktif, 3 hari; cache KV per 0.1° |
+| `GET /api/geoip` | `request.cf` (Cloudflare) | — | lokasi dari IP klien (lat/lng/kota) — **tanpa kredensial**; tanpa `cf` → `success:false` |
 | `POST /api/ai/probe` | LLM (Gemini → Groq → deterministik) | — | umpan terarah /assistant |
 | `POST /api/ai/answer` | LLM (Gemini → Groq → deterministik) | — | 4 poin panduan |
 | `GET /` | — | — | self-info daftar endpoint |
@@ -117,6 +122,9 @@ Login: `POST /api/login/stakeholder?app_id&secret_key` (query param, tanpa body)
 | ~07:52 | `GET /api/weather` | `mode:"live"` — 0.03 mm/jam, angin 2.2 km/jam (Open-Meteo) |
 | ~07:52 | `GET /api/volcano/location?lat=-7.94&lng=112.95` | `success:true` — JAWA TIMUR/PASURUAN · zona **BROMO** · KRB Gempabumi Menengah · Gerak Tanah Menengah |
 | ~07:57 | `GET /api/firms` | `mode:"live"` — 0 titik panas (3 hari, VIIRS SNPP NRT) |
+| 12 Des | `GET /api/volcano/directory` | `mode:"live"` — **69 gunung api** (Merapi/Semeru L3 SIAGA, Bromo/Sinabung L2 WASPADA) |
+| 12 Des | `GET /api/geoip` | `success:true` — Surabaya, East Java (IP klien) → lokasi aktif web |
+| 12 Des | `GET /api/weather?lat=-7.25&lng=112.75` | `mode:"live"` — 0,23 mm/jam, angin 12,8 km/jam (mengikuti lokasi aktif) |
 
 Catatan implementasi (temuan 11 Des, sudah diperbaiki):
 - Cloudflare KV `expirationTtl` minimum **60 detik** — TTL lock login 10 detik dulu

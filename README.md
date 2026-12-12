@@ -2,6 +2,19 @@
 
 **OSSYWAY** adalah aplikasi web *open-source* dan 100% *serverless* untuk **evakuusi bencana vulkanik multi-ancaman**. Aplikasi ini menerjemahkan data teknis gunung api (status MAGMA/PVMBG, rantai ancaman multi-hazard, citra satelit, topografi, jaringan jalan) dan laporan kondisi nyata langsung dari pengguna menjadi keputusan rute evakuusi aman yang cepat, ringan, dan dapat dipahami warga awam — lewat peta interaktif + asisten AI berbasis konteks nyata.
 
+## Unduh Aplikasi Android
+
+> **Untuk pengalaman offline yang lebih baik, gunakan aplikasi Android.**
+
+| Sumber | Tautan |
+|--------|--------|
+| **GitHub Release** — klik, langsung unduh | [**OSSYWAY.apk** (4,8 MB)](https://github.com/bangdhidotcom/ossyway/releases/latest/download/OSSYWAY.apk) |
+| **Web** — tombol "Unduh Aplikasi Android" di kanan atas & halaman Data | [ossyway.pages.dev](https://ossyway.pages.dev) |
+| Berkas langsung di repo | [`public/apk/ossyway.apk`](public/apk/ossyway.apk) |
+
+APK terbungkus **Capacitor 9** (peta, routing, dan Fallback Siaga jalan penuh
+tanpa internet). Instal: buka file `.apk` → izinkan "sumber tidak dikenal".
+
 ## Masalah yang Diselesaikan
 
 1. **Kesenjangan Data Teknis vs. Keputusan Cepat**: Peta KRB atau laporan aktivitas gunung api sulit diterjemahkan secara langsung oleh masyarakat awam menjadi rute perjalanan aman saat panik.
@@ -16,6 +29,28 @@
 | `/assistant` | **AI Asisten Keputusan**: 4-poin deterministik (Status Lokasi, Rute Pilihan, Penyesuaian, Wajib Dihindari) + kartu "Panduan Terverifikasi". |
 | `/shelters` | **Direktori Titik Aman**: Daftar titik kumpul terdekat dengan filter jarak, akses ambulans, status zona aman. |
 | `/data` | **Transparansi Telemetri**: Log sinkronisasi data open (FIRMS, Open-Meteo, OSM) + ukuran GeoJSON. |
+
+### Multi-Gunung (12 Des 2026)
+- **4 area graph OSM**: Bromo, Merapi, Semeru, Sinabung — masing-masing punya
+  `road_graph_<area>.json` + `shelters_<area>.json` hasil pipeline Overpass yang sama
+  (lazy-load, hanya diunduh saat area dipilih).
+- **Deteksi otomatis**: lokasi aktif dalam radius area → jaringan jalan, titik kumpul,
+  dan rute ikut berpindah (peta terbang ke puncak area).
+- **Direktori gunung LIVE**: `GET /api/volcano/directory` menampilkan 69 gunung api
+  beserta level dari MAGMA v2; yang punya graph bisa dipilih, sisanya ditandai jujur
+  "pengembangan lanjutan".
+
+### Lokasi Aktif (12 Des 2026)
+- **APK**: GPS (`@capacitor/geolocation`, izin `ACCESS_FINE_LOCATION`).
+- **Web**: IP via Worker `/api/geoip` (`request.cf`, tanpa kredensial).
+- **Pin manual**: klik peta — zona bahaya, cuaca, FIRMS, dan rute langsung ikut lokasi.
+- **Riwayat lokasi** (localStorage, 20 entri) untuk posko menavigasi pelapor terjebak;
+  perbarui berkala tiap 5 menit untuk sumber IP/GPS.
+
+### Peringatan Lokal (12 Des 2026)
+- Notifikasi **tanpa kredensial push**: Web Notification API + `@capacitor/local-notifications`.
+- Pemicu = deteksi perubahan data saat fetch: **level gunung NAIK** / **laporan VAR berubah**.
+- Push penuh (FCM/Expo/VAPID) = klaim pengembangan lanjutan.
 
 ### Peta Koridor Multi-Hazard
 - **KRB I-III**: Poligon konsentris radius 2/3/4 km dari puncak.
@@ -35,19 +70,24 @@
 
 ## Pemanfaatan API MAGMA
 
-API MAGMA digunakan untuk mengambil status aktivitas gunung api dan zona KRB secara **server-side** melalui Cloudflare Worker. Integrasi meliputi:
+API MAGMA digunakan untuk mengambil status aktivitas gunung api, zona KRB, dan **direktori seluruh gunung** secara **server-side** melalui Cloudflare Worker. Integrasi meliputi:
 
 - Endpoint `GET /api/volcano/status` — status aktivitas + level (I-IV)
+- Endpoint `GET /api/volcano/summary` — laporan aktivitas harian (VAR)
 - Endpoint `GET /api/volcano/krb` — zona KRB I-III (opsional)
-- Alur autentikasi: App ID + Secret → login → bearer token (cache 55 menit)
+- Endpoint `GET /api/volcano/location?lat&lng` — zona bahaya per koordinat (Geohazard)
+- Endpoint `GET /api/volcano/directory` — **direktori 69 gunung api + level** (cache KV 10 menit)
+- Endpoint `GET /api/geoip` — lokasi pengguna dari IP (web; APK memakai GPS)
+- Endpoint `GET /api/weather?lat&lng` & `GET /api/firms?lat&lng` — cuaca & titik panas ikut lokasi aktif
+- Alur autentikasi: App ID + Secret → login → bearer token (cache 55 menit; login ≤1×/jam sukses, ≤10×/jam gagal)
 
 Untuk detail lengkap, lihat [docs/API_MAGMA_USAGE.md](docs/API_MAGMA_USAGE.md).
 
 ### Data Pendukung Terbuka
-- **NASA FIRMS**: Anomali termal satelit (2 titik dalam studi kasus)
+- **NASA FIRMS**: Anomali termal satelit (live 3 hari, VIIRS SNPP NRT — ikut lokasi aktif)
 - **NASA EONET**: Kejadian alam & jejak abu/erupsi
-- **Open-Meteo**: Data cuaca hulu & arah angin
-- **OpenStreetMap**: Jaringan jalan & titik kumpul
+- **Open-Meteo**: Data cuaca hulu & arah angin (live, ikut lokasi aktif)
+- **OpenStreetMap**: Jaringan jalan & titik kumpul (4 area: Bromo, Merapi, Semeru, Sinabung)
 
 **Atribusi wajib**: Sumber: MAGMA Indonesia, PVMBG — bukan kanal peringatan resmi PVMBG.
 
@@ -139,7 +179,7 @@ OSSYWAY memakai **satu mode dengan kopy jujur** (tanpa mode ganda):
 
 Banner **"Status Langsung MAGMA"** (atau **"Data Bahaya Cadangan"** bila MAGMA tak terjangkau) di setiap layar menjelaskan status ini secara jujur; saat koneksi terputus, **Fallback Siaga** menampilkan panduan 4-poin otomatis. Aplikasi tetap 100% berfungsi tanpa kredensial (jatuh ke mode cadangan statis).
 
-Dataset GeoJSON statis tetap dijaga **< 350 KB** (guard `npm run check:data`), dan `road_graph.json` (graph OSM ±1,7 MB) dipantau guard terpisah 2.560 KB.
+Dataset GeoJSON statis tetap dijaga **< 350 KB** (guard `npm run check:data`); `road_graph.json` (graph OSM ±1,7 MB) dipantau guard terpisah 2.560 KB, dan graph area tambahan (`road_graph_<area>.json`, lazy-load) guard 6.144 KB/file + 12.288 KB total.
 
 ## Struktur Proyek
 
@@ -154,6 +194,9 @@ ossyway/
 │   ├── lib/
 │   │   ├── magmaClient.ts   # Klien API MAGMA (Server-side via Worker)
 │   │   ├── routing.ts       # Mesin routing A* deterministik
+│   │   ├── areas.ts         # Registry 4 area gunung (graph per area)
+│   │   ├── location.ts      # Lokasi aktif: GPS/IP/pin + riwayat (localStorage)
+│   │   ├── notify.ts        # Peringatan lokal (Notification API / Capacitor)
 │   │   ├── contextBuilder.ts # Konstruksi konteks AI
 │   │   ├── fallbackRules.ts  # Aturan 4-poin deterministik
 │   │   ├── probe.ts          # Kontrak umpan AI (probe) + fallback lokal
@@ -162,10 +205,11 @@ ossyway/
 │   │   ├── layout/          # Header, Footer, AppShell, Logo, Attribution
 │   │   ├── map/             # HazardMap, LayerLegend, FieldReportsLayer
 │   │   ├── chat/            # ChatThread, ChatProbe, QuickChips, DecisionCard
-│   │   └── common/          # Button, Card, Chip, Panel
+│   │   └── common/          # Button, Card, Chip, Panel, DownloadApp, VolcanoDirectory
 │   └── pages/               # Home, Assistant, Shelters, Data
 ├── public/
-│   └── data/                # GeoJSON statis + road_graph.json (graph OSM)
+│   ├── apk/ossyway.apk      # APK Android (diunduh dari situs & GitHub Release)
+│   └── data/                # GeoJSON statis + road_graph[_<area>].json (graph OSM)
 ├── workers/                 # Cloudflare Worker (ai-proxy.ts)
 ├── android/                 # Proyek Android (Capacitor) untuk APK
 ├── capacitor.config.ts      # Konfigurasi APK (appId, webDir=dist)

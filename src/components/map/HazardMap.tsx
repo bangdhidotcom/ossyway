@@ -627,6 +627,21 @@ export default function HazardMap({ className, center = VOLCANO_CENTER, zoom = V
     setSearchParams({}, { replace: true })
   }, [ready, searchParams, setSearchParams])
 
+  // --- Pindah area (multi-jalur, 12 Des): terbang ke puncak area aktif -----
+  const prevAreaRef = useRef<string | null>(null)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map) return
+    const id = store.activeArea.id
+    if (prevAreaRef.current === null) {
+      prevAreaRef.current = id
+      return // inisialisasi pertama — center/zoom bawaan sudah benar
+    }
+    if (prevAreaRef.current === id) return
+    prevAreaRef.current = id
+    map.flyTo({ center: store.activeArea.peak, zoom: 11, speed: 1.6, curve: 1.4 })
+  }, [ready, store.activeArea])
+
   return (
     <div className={cn('relative overflow-hidden rounded-card border border-line bg-obsidian', className)}>
       <div ref={containerRef} className="h-full w-full" aria-label="Peta koridor evakuasi" />
