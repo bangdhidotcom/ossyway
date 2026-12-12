@@ -162,14 +162,59 @@ function edgeLengthM(g: RoadGraph, edgeId: string): number {
  * Catatan API: turf v6 mengembalikan FeatureCollection<Point>, v7
  * Feature<Point> tunggal — keduanya ditangani di sini.
  */
+/**
+ * Komponen terbesar graph ("jaringan utama"), di-cache per instance graph.
+ * Lokasi user di luar area OSM bisa menyentuh edge pulau kecil terisolasi
+ * (fragmentasi OSM) → snap ke situ membuat A* gagal total dan SEMUA rute
+ * jadi dummy 0 km / "blocked" (temuan 13 Des: pin di Malang, komponen
+ * n0391 hanya 7 node terputus). Snap wajib mendarat di jaringan utama.
+ */
+const giantCache = new WeakMap<RoadGraph, Set<string>>();
+function giantComponent(graph: RoadGraph): Set<string> {
+  const cached = giantCache.get(graph);
+  if (cached) return cached;
+  const adj = new Map<string, string[]>();
+  for (const e of graph.edges) {
+    if (!adj.has(e.from)) adj.set(e.from, []);
+    if (!adj.has(e.to)) adj.set(e.to, []);
+    adj.get(e.from)!.push(e.to);
+    adj.get(e.to)!.push(e.from);
+  }
+  const seen = new Set<string>();
+  let best = new Set<string>();
+  for (const n0 of graph.nodes.map((n) => n.id)) {
+    if (seen.has(n0)) continue;
+    const comp = new Set<string>([n0]);
+    const q = [n0];
+    seen.add(n0);
+    while (q.length) {
+      const n = q.shift()!;
+      for (const m of adj.get(n) ?? []) {
+        if (!comp.has(m)) {
+          comp.add(m);
+          seen.add(m);
+          q.push(m);
+        }
+      }
+    }
+    if (comp.size > best.size) best = comp;
+  }
+  if (best.size === 0) for (const n of graph.nodes) best.add(n.id);
+  giantCache.set(graph, best);
+  return best;
+}
+
 export function snapPointToGraph(
   p: LngLat,
   roadGraph: RoadGraph,
 ): { node: GraphNode; edge: GraphEdge; pointOnEdge: LngLat; distanceM: number } | null {
   if (roadGraph.edges.length === 0) return null;
+  const giant = giantComponent(roadGraph);
   const pt = turf.point(p);
   let best: { node: GraphNode; edge: GraphEdge; pointOnEdge: LngLat; distanceM: number } | null = null;
   for (const edge of roadGraph.edges) {
+    // Hanya jaringan utama — pulau terputus tak bisa dihubungkan ke shelter.
+    if (!giant.has(edge.from) || !giant.has(edge.to)) continue;
     const line = edgeLine(roadGraph, edge);
     const res = turf.nearestPointOnLine(line, pt, { units: 'meters' }) as unknown as
       | Feature<Point>
@@ -706,6 +751,10 @@ export function annotateSheltersFromRoutes(shelters: Shelter[], options: RouteOp
   }
   return shelters.map((s) => {
     const o = bestByShelter.get(s.id);
-    return o ? { ...s, distanceFromUserKm: o.distance_km, etaMin: o.eta_min } : { ...s };
+    // Rute gagal (blocked / 0 km) JANGAN dianotasikan sebagai "0 mnt" —
+    // ETA dikosongkan supaya UI menampilkan "—" yang jujur (13 Des).
+    return o && !o.blocked && o.distance_km > 0
+      ? { ...s, distanceFromUserKm: o.distance_km, etaMin: o.eta_min }
+      : { ...s };
   });
 }

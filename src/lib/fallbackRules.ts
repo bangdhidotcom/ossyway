@@ -345,8 +345,12 @@ export function buildDecisionCard(input: DecisionCardInput): DecisionCardData {
     ? (input.shelters.find((s) => s.id === chosen.targetShelterId)?.coords ?? null)
     : null;
   const routePoints: LngLat[] = chosen && chosen.lineCoords.length >= 2 ? chosen.lineCoords : [];
-  const routeBounds = boundsOf([input.userLocation, ...routePoints]);
   const shelterBounds = shelterTarget ? boundsOf([input.userLocation, shelterTarget]) : null;
+  // Rute TANPA garis (lineCoords < 2) jangan membungkus hanya posisi user —
+  // zoom jadi "nyorot lokasi" tanpa arah tujuan (laporan 13 Des). Fallback:
+  // bingkai posisi → titik kumpul supaya poliline/peta menunjuk tujuan.
+  const routeBounds =
+    routePoints.length >= 2 ? boundsOf([input.userLocation, ...routePoints]) : shelterBounds;
   // Poin 4: segmen terblokir → alur lahar terdekat → sektor abu → puncak.
   const blockedId = input.blockedSegments[0];
   const blockedMid = blockedId && input.roadGraph ? edgeMidpoint(input.roadGraph, blockedId) : null;

@@ -18,7 +18,7 @@ import {
   type ProbeAnswers,
 } from '../lib/probe'
 import { krbLevelForPoint } from '../lib/routing'
-import type { ContextPayload } from '../lib/types'
+import type { ContextPayload, VolcanoStatus } from '../lib/types'
 
 /**
  * Layar 2 — `/assistant` (AI Asisten Keputusan Lapangan), blueprint §3.2.
@@ -72,21 +72,6 @@ export default function Assistant() {
   const [draft, setDraft] = useState('')
   const [sentDecision, setSentDecision] = useState<DecisionCardData | null>(null)
 
-  // Posisi berpindah (pin/GPS/IP) → kartu jawaban sebelumnya BASI (dihitung
-  // dari posisi lama). Buang supaya kartu kembali mengikuti posisi TERBARU
-  // (permintaan 12 Des #6: "semua 4 tab akurat mengikuti posisi terbaru").
-  const prevDecisionLocRef = useRef<string | null>(null)
-  useEffect(() => {
-    const key = store.userLocation.join(',')
-    if (prevDecisionLocRef.current === null) {
-      prevDecisionLocRef.current = key
-      return
-    }
-    if (prevDecisionLocRef.current === key) return
-    prevDecisionLocRef.current = key
-    setSentDecision(null)
-  }, [store.userLocation])
-
   const zoneText = useMemo(
     () =>
       [
@@ -113,6 +98,48 @@ export default function Assistant() {
 
   const { routesFor } = store
   const routes = useMemo(() => routesFor(fieldConstraints), [routesFor, fieldConstraints])
+
+  // --- Kartu jawaban basi: buang saat SIGNIFIKAN DATA berubah ---------------
+  // Sebelumnya HANYA lokasi yang membuang `sentDecision` → setelah ada update
+  // (rute/blokir/laporan/hujan) kartu lama bertahan sampai user pindah tab
+  // (state reset) — laporan 13 Des. Kini semua perubahan data memicu refresh
+  // ke kartu deterministik terbaru (dengan tombol "Lihat di peta" segar).
+  const dataSignature = useMemo(() => {
+    const routeSig = routes
+      .map((r) => `${r.id}:${r.targetShelterId}:${r.distance_km}:${r.eta_min}`)
+      .join('|')
+    const rain = store.liveWeather?.rain_mm_h ?? store.weather.summit_rain_mm_h
+    return [
+      store.userLocation.join(','),
+      store.dataAsOf,
+      routeSig,
+      [...store.blockedSegments].sort().join(','),
+      String(store.fieldReports.length),
+      store.inLaharCorridor ? 1 : 0,
+      store.inAshSector ? 1 : 0,
+      String(rain),
+    ].join(';')
+  }, [
+    routes,
+    store.userLocation,
+    store.dataAsOf,
+    store.blockedSegments,
+    store.fieldReports,
+    store.inLaharCorridor,
+    store.inAshSector,
+    store.liveWeather,
+    store.weather,
+  ])
+  const prevSigRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (prevSigRef.current === null) {
+      prevSigRef.current = dataSignature
+      return
+    }
+    if (prevSigRef.current === dataSignature) return
+    prevSigRef.current = dataSignature
+    setSentDecision(null)
+  }, [dataSignature])
 
   // Input keputusan §5.5 — dihitung ulang saat state/apapun berubah.
   const decisionInput = useMemo<DecisionCardInput>(
@@ -163,9 +190,32 @@ export default function Assistant() {
     constraints: ContextPayload['field_constraints'],
     routesNow: ReturnType<typeof store.routesFor>,
   ): ContextPayload | null {
+    // Konteks AI WAJIB menyebut AREA AKTIF (permintaan 13 Des: pin di Semeru
+    // tapi AI menjawab "Bromo" — `volcanoStatus` store selalu status Bromo).
+    // Area Bromo → data apa adanya; area lain → nama area + level dari
+    // direktori MAGMA live (bila ada), tanpa data → label jujur (bukan
+    // mengarang level dari status Bromo).
+    const dirEntry =
+      store.activeArea.id === 'bromo'
+        ? undefined
+        : store.directory.find(
+            (d) =>
+              d.name.toLowerCase().replace(/^gunung\s+/, '') ===
+              store.activeArea.name.replace('Gunung ', '').toLowerCase(),
+          )
+    const contextVolcano: VolcanoStatus =
+      store.activeArea.id === 'bromo'
+        ? store.volcanoStatus
+        : {
+            ...store.volcanoStatus,
+            name: store.activeArea.name,
+            ...(dirEntry
+              ? { code: dirEntry.code, level: dirEntry.level, levelLabel: dirEntry.levelLabel }
+              : { levelLabel: 'BELUM TERPANTAU OSSYWAY' }),
+          }
     try {
       const input: ContextBuilderInput = {
-        volcanoStatus: store.volcanoStatus,
+        volcanoStatus: contextVolcano,
         userLocation: store.userLocation,
         distanceToSummitKm: store.distanceToSummitKm,
         inLaharCorridor: store.inLaharCorridor,
@@ -240,6 +290,9 @@ export default function Assistant() {
           points: toTuple4(data.decision.points, deterministic.points),
           // Label tetap dari deterministik (LLM hanya mengubah isi poin).
           pointLabels: deterministic.pointLabels,
+          // Target zoom TETAP dari deterministik — tanpa ini kartu AI kehilangan
+          // semua tombol "Lihat di peta" sampai user pindah tab (laporan 13 Des).
+          pointTargets: deterministic.pointTargets,
           aiSource: source,
         }
       } else if (source === 'deterministik' && Array.isArray(data.decision?.points)) {
