@@ -56,7 +56,10 @@ export default function Header({ volcanoStatusLabel, summitRainMmPerH }: HeaderP
           <span className="text-lg font-bold tracking-wide text-ink">OSSYWAY</span>
         </div>
 
-        <nav aria-label="Navigasi utama" className="order-3 -mx-1 flex w-full gap-1 overflow-x-auto md:order-none md:mx-0 md:w-auto md:flex-1">
+        {/* Tab di tengah (permintaan 12 Des: di HP rata kiri kurang enak
+            dilihat). overflow-x-auto tetap jaring pengaman bila tab melebar
+            di layar sangat sempit (<320px). */}
+        <nav aria-label="Navigasi utama" className="order-3 -mx-1 flex w-full justify-center gap-1 overflow-x-auto md:order-none md:mx-0 md:w-auto md:flex-1">
           {NAV.map((item) => (
             <NavLink
               key={item.to}

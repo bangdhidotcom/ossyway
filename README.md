@@ -8,7 +8,7 @@
 
 | Sumber | Tautan |
 |--------|--------|
-| **GitHub Release** — klik, langsung unduh | [**OSSYWAY.apk** (4,8 MB)](https://github.com/bangdhidotcom/ossyway/releases/latest/download/OSSYWAY.apk) |
+| **GitHub Release** — klik, langsung unduh | [**OSSYWAY.apk** (4,8 MB)](https://github.com/bangdhidotcom/ossyway/releases/latest/download/ossyway.apk) |
 | **Web** — tombol "Unduh Aplikasi Android" di kanan atas & halaman Data | [ossyway.pages.dev](https://ossyway.pages.dev) |
 | Berkas langsung di repo | [`public/apk/ossyway.apk`](public/apk/ossyway.apk) |
 

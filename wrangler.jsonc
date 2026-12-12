@@ -30,6 +30,9 @@
     "MAGMA_LOGIN_PATH": "/api/login/stakeholder",
     "MAGMA_STATUS_PATH": "/api/v2/volcano/list",
     "MAGMA_VOLCANO": "Bromo",
-    "CORS_ORIGIN": "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:4173,http://127.0.0.1:4173,https://ossyway.pages.dev"
+    // Origin APK (Capacitor WebView = https://localhost) wajib ada: tanpa ini
+    // fetch dari APK diblokir CORS → mode mock → StatusBar salah tampilkan
+    // jam manifest ("17:00 WIB"), permintaan user 12 Des.
+    "CORS_ORIGIN": "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:4173,http://127.0.0.1:4173,https://ossyway.pages.dev,https://localhost,capacitor://localhost"
   }
 }
