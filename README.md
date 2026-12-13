@@ -15,6 +15,19 @@
 APK terbungkus **Capacitor 9** (peta, routing, dan Fallback Siaga jalan penuh
 tanpa internet). Instal: buka file `.apk` → izinkan "sumber tidak dikenal".
 
+## Berkas Dokumentasi (Pilih Akses)
+
+> Untuk panitia/juri: kedua kolom berisi **isi yang sama** — pilih saja akses yang paling mudah.
+
+| Berkas | GitHub Release (repo) | Google Drive |
+|--------|----------------------|--------------|
+| 🎥 **Video demo** (MP4, 1080p, ~3 menit) | [ossyway-demo.mp4](https://github.com/bangdhidotcom/ossyway/releases/latest/download/ossyway-demo.mp4) | [Folder Drive "ossyway"](https://drive.google.com/drive/folders/1qVWlTTI-lBcaYzBPvaiD5kzaWQy7NkPY?usp=sharing) ↳ |
+| 📄 **Dokumentasi PDF** (19 halaman, warna) | [OSSYWAY-Dokumentasi.pdf](https://github.com/bangdhidotcom/ossyway/releases/latest/download/OSSYWAY-Dokumentasi.pdf) | ↳ folder yang sama |
+| 📦 **APK Android** (5,07 MB) | [ossyway.apk](https://github.com/bangdhidotcom/ossyway/releases/latest/download/ossyway.apk) | ↳ folder yang sama |
+
+- **GitHub Release** → klik tautan, langsung terunduh (tanpa login).
+- **Google Drive** → satu folder berisi ketiga berkas di atas (unduh per file atau "Download semua").
+
 ## Masalah yang Diselesaikan
 
 1. **Kesenjangan Data Teknis vs. Keputusan Cepat**: Peta KRB atau laporan aktivitas gunung api sulit diterjemahkan secara langsung oleh masyarakat awam menjadi rute perjalanan aman saat panik.
