@@ -10,24 +10,25 @@ import { Outro } from "./scenes/Outro";
  *  ACT 1  animasi pembuka (fajar → alarm → panik → buka HP) + VO
  *  ACT 2  6 segmen demo before/after + VO + SFX klik
  *  ACT 3  penutup CTA + disclaimer + kredit lisensi
- * Durasi VO (detik) diukur dari file edge-tts — lihat VO_SCRIPT.md.
+ * Durasi VO (detik) diukur dari file MP3 hasil Gemini TTS (Charon Act1,
+ * Puck Act2-3) — lihat VO_SCRIPT.md.
  */
 
-// ---- Durasi klip VO (detik, terukur dari file edge-tts) ----
+// ---- Durasi klip VO (detik, terukur dari file MP3 Gemini, 13/13 klip) ----
 const VO = {
-  "act1-1": 5.04,
-  "act1-2": 5.21,
-  "act1-3": 7.15,
-  "act1-4": 5.47,
-  "act2-1": 6.1,
-  "act2-2": 4.9,
-  "act2-3": 5.69,
-  "act2-4": 5.74,
-  "act2-5": 7.13,
-  "act2-6": 5.11,
-  "act2-7": 5.06,
-  "act3-1": 5.23,
-  "act3-2": 7.13,
+  "act1-1": 5.41,
+  "act1-2": 5.85,
+  "act1-3": 7.61,
+  "act1-4": 5.61,
+  "act2-1": 6.17,
+  "act2-2": 4.93,
+  "act2-3": 5.65,
+  "act2-4": 6.45,
+  "act2-5": 6.05,
+  "act2-6": 5.05,
+  "act2-7": 5.85,
+  "act3-1": 5.33,
+  "act3-2": 6.41,
 } as const;
 
 const FPS = 30;

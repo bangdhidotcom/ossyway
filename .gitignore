@@ -53,3 +53,7 @@ android/app/build/
 # Footage rekaman layar untuk video Remotion (reproduksi via scripts/record-video.mjs)
 .footage/
 .shots/
+
+# Model TTS Piper (60 MB) — unduh ulang, lihat video/samples/PILIH_SUARA.md
+video/samples/*.onnx
+video/samples/*.onnx.json
