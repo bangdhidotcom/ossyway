@@ -349,8 +349,12 @@ export function buildDecisionCard(input: DecisionCardInput): DecisionCardData {
   // Rute TANPA garis (lineCoords < 2) jangan membungkus hanya posisi user —
   // zoom jadi "nyorot lokasi" tanpa arah tujuan (laporan 13 Des). Fallback:
   // bingkai posisi → titik kumpul supaya poliline/peta menunjuk tujuan.
+  // shelterTarget SELALU ikut dalam bounds supaya titik tujuan (pemukiman)
+  // terlihat — bukan hanya pusat bbox yang bisa jatuh di hutan.
   const routeBounds =
-    routePoints.length >= 2 ? boundsOf([input.userLocation, ...routePoints]) : shelterBounds;
+    routePoints.length >= 2
+      ? boundsOf([input.userLocation, ...routePoints, ...(shelterTarget ? [shelterTarget] : [])])
+      : shelterBounds;
   // Poin 4: segmen terblokir → alur lahar terdekat → sektor abu → puncak.
   const blockedId = input.blockedSegments[0];
   const blockedMid = blockedId && input.roadGraph ? edgeMidpoint(input.roadGraph, blockedId) : null;
@@ -364,13 +368,15 @@ export function buildDecisionCard(input: DecisionCardInput): DecisionCardData {
   const pointTargets: NonNullable<DecisionCardData['pointTargets']> = [
     // 1. Status Lokasi → titik posisi TERBARU (pin/GPS/IP) + popup penanda.
     { center: input.userLocation, zoom: 14, label: 'Posisi Anda' },
-    // 2. Rute Pilihan → buka seluruh rute dari posisi terbaru → tempat aman.
+    // 2. Rute Pilihan → buka seluruh rute dari posisi terbaru → tempat aman
+    //    + `to`/`shelterId` → garis fokus kuning (sama seperti Titik Aman).
     routeBounds
       ? {
           center: boundsCenter(routeBounds),
           zoom: 13,
           label: `Rute pilihan → ${chosen?.targetName ?? 'tujuan'}`,
           bounds: routeBounds,
+          ...(shelterTarget ? { to: shelterTarget, shelterId: chosen?.targetShelterId } : {}),
         }
       : null,
     // 3. Penyesuaian → buka garis posisi Anda → titik kumpul pilihan.
@@ -380,6 +386,7 @@ export function buildDecisionCard(input: DecisionCardInput): DecisionCardData {
           zoom: 13,
           label: chosen?.targetName ?? 'Titik kumpul',
           bounds: shelterBounds,
+          ...(shelterTarget ? { to: shelterTarget, shelterId: chosen?.targetShelterId } : {}),
         }
       : null,
     // 4. Wajib Dihindari → segmen terblokir (fit panjang segmen) / lahar / abu.

@@ -441,13 +441,18 @@ export default function Assistant() {
           <DecisionCard
             data={decision}
             loading={loading}
-            onFocusPoint={(t) =>
+            onFocusPoint={(t) => {
+              // Garis fokus kuning posisi→tujuan (mekanisme Titik Aman yang
+              // terverifikasi benar) — poin Rute/Penyesuaian membawa `to`.
+              if (t.to) {
+                store.setMapFocus({ to: t.to, label: t.label ?? 'Tujuan', shelterId: t.shelterId })
+              }
               navigate(
                 `/?focus=${t.center[0]},${t.center[1]},${t.zoom}` +
                   (t.bounds ? `&bounds=${t.bounds[0][0]},${t.bounds[0][1]},${t.bounds[1][0]},${t.bounds[1][1]}` : '') +
                   (t.label ? `&label=${encodeURIComponent(t.label)}` : ''),
               )
-            }
+            }}
             note={
               isLlmCard
                 ? 'Diperbarui AI dengan data terkini + umpan balik lapangan Anda.'

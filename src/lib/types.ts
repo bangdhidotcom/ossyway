@@ -196,11 +196,19 @@ export interface MapFocus {
   label?: string;
   /**
    * Bila ada, peta MEMBUKUKAN (fitBounds) kotak ini alih-alih flyTo `center`
-   * — dipakai agar rute panjang + posisi terbaru user terlihat sekaligus
+   * - dipakai agar rute panjang + posisi terbaru user terlihat sekaligus
    * (permintaan 12 Des: "zoom pas" untuk rute pilihan & tujuan).
    * Format: [barat-laut, tenggara] = [lng,lat] [lng,lat].
    */
   bounds?: [[number, number], [number, number]];
+  /**
+   * Tujuan rute (koordinat shelter) — bila diisi, tombol "Lihat di peta"
+   * ikut mengaktifkan garis fokus kuning posisi→tujuan (mekanisme sama
+   * dengan halaman Titik Aman — permintaan user 13 Des: poin 2 kartu AI
+   * harus menunjuk titik tujuan, bukan pusat bbox yang bisa di hutan).
+   */
+  to?: [number, number];
+  shelterId?: string;
 }
 
 export interface TelemetryLog {
