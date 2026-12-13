@@ -52,3 +52,4 @@ android/app/build/
 
 # Footage rekaman layar untuk video Remotion (reproduksi via scripts/record-video.mjs)
 .footage/
+.shots/

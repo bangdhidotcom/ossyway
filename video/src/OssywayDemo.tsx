@@ -1,137 +1,207 @@
+import { AbsoluteFill, Audio, Sequence, interpolate, staticFile } from "remotion";
 import { TransitionSeries, linearTiming } from "@remotion/transitions";
-import { slide } from "@remotion/transitions/slide";
 import { fade } from "@remotion/transitions/fade";
-import { Intro } from "./scenes/Intro";
-import { ScreenScene, type Callout } from "./scenes/ScreenScene";
+import { Act1 } from "./scenes/Act1";
+import { DemoSegment } from "./scenes/DemoSegment";
 import { Outro } from "./scenes/Outro";
 
-export type SceneSpec = {
+/**
+ * Timeline v2 — SKENARIO CERITA:
+ *  ACT 1  animasi pembuka (fajar → alarm → panik → buka HP) + VO
+ *  ACT 2  6 segmen demo before/after + VO + SFX klik
+ *  ACT 3  penutup CTA + disclaimer + kredit lisensi
+ * Durasi VO (detik) diukur dari file edge-tts — lihat VO_SCRIPT.md.
+ */
+
+// ---- Durasi klip VO (detik, terukur dari file edge-tts) ----
+const VO = {
+  "act1-1": 5.04,
+  "act1-2": 5.21,
+  "act1-3": 7.15,
+  "act1-4": 5.47,
+  "act2-1": 6.1,
+  "act2-2": 4.9,
+  "act2-3": 5.69,
+  "act2-4": 5.74,
+  "act2-5": 7.13,
+  "act2-6": 5.11,
+  "act2-7": 5.06,
+  "act3-1": 5.23,
+  "act3-2": 7.13,
+} as const;
+
+const FPS = 30;
+const JEDA = 1.2; // jeda antar kalimat VO Act1
+
+// ---- Akt 1: awal tiap klip VO ----
+const ACT1_TIMINGS: Record<string, number> = (() => {
+  const keys = ["act1-1", "act1-2", "act1-3", "act1-4"] as const;
+  let t = 0;
+  const out: Record<string, number> = {};
+  for (const k of keys) {
+    out[k] = t;
+    t += VO[k] + JEDA;
+  }
+  return out;
+})();
+const ACT1_END = Math.ceil((ACT1_TIMINGS["act1-4"] + VO["act1-4"] + 2.0) * FPS);
+
+// ---- Akt 2: daftar segmen before/after ----
+type Seg = {
   id: string;
   index: string;
   title: string;
   subtitle: string;
-  /** Detik mulai potongan footage (bukan awal file). */
-  trimStart: number;
-  /** Detik akhir potongan. */
-  trimEnd: number;
-  callouts?: Callout[];
+  vo: keyof typeof VO;
+  cursor: { fromX: number; fromY: number; toX: number; toY: number };
+  clickAt: number;
+  callout?: { text: string; x: number; y: number };
 };
 
-/**
- * Timeline utama — durasi tiap scene = trimEnd − trimStart (diisi dari
- * metadata footage .footage/*.webm). Transisi overlap18 frame.
- */
-export const SCENES: SceneSpec[] = [
+const SEGMENTS: Seg[] = [
   {
-    id: "a-peta",
+    id: "peta",
     index: "01",
     title: "Peta Koridor",
-    subtitle: "Status MAGMA live, zona KRB, koridor lahar — semua di satu peta.",
-    trimStart: 16,
-    trimEnd: 42,
-    callouts: [
-      { at: 4, text: "Banner MAGMA LIVE", x: 50, y: 14, arrow: "br" },
-      { at: 16, text: "Legenda lapisan bahaya", x: 74, y: 78, arrow: "tl" },
-    ],
+    subtitle: "Status MAGMA langsung, zona bahaya, dan koridor lahar — satu peta.",
+    vo: "act2-1",
+    cursor: { fromX: 88, fromY: 86, toX: 54, toY: 48 },
+    clickAt: 2.9,
+    callout: { text: "Banner MAGMA LIVE ✓", x: 50, y: 16 },
   },
   {
-    id: "b-rute",
+    id: "rute",
     index: "02",
     title: "Rute Aman",
-    subtitle: "Pilih titik kumpul — rute terbaik + ETA langsung terhitung.",
-    trimStart: 20,
-    trimEnd: 40.5,
-    callouts: [{ at: 5, text: "ETA & jarak rute nyata", x: 32, y: 34, arrow: "br" }],
+    subtitle: "Pilih titik kumpul — rute teraman & waktu tempuh langsung terhitung.",
+    vo: "act2-2",
+    cursor: { fromX: 95, fromY: 88, toX: 84.5, toY: 26.8 },
+    clickAt: 3.0,
+    callout: { text: "Rute + jarak & waktu tempuh", x: 74, y: 40 },
   },
   {
-    id: "c-ai",
+    id: "ai",
     index: "03",
     title: "Asisten Keputusan",
-    subtitle: "Tanya bahasa manusia → kartu 4 poin anti-halusinasi + tombol lihat di peta.",
-    trimStart: 58,
-    trimEnd: 100,
-    callouts: [
-      { at: 8, text: "Kartu 4 poin terverifikasi", x: 30, y: 55, arrow: "tr" },
-      { at: 26, text: "Zoom ke rute pilihan", x: 66, y: 40, arrow: "bl" },
-    ],
+    subtitle: "Tanya bahasa sehari-hari → kartu keputusan 4 poin terverifikasi.",
+    vo: "act2-3",
+    cursor: { fromX: 55, fromY: 92, toX: 94, toY: 86 },
+    clickAt: 3.1,
+    callout: { text: "Kartu 4 poin anti-halusinasi", x: 34, y: 52 },
   },
   {
-    id: "d-shelters",
+    id: "shelters",
     index: "04",
     title: "Titik Aman",
-    subtitle: "Zoom pas ke tujuan — satu ketuk untuk kembali ke rute pilihan.",
-    trimStart: 14,
-    trimEnd: 29.3,
-    callouts: [{ at: 5, text: "Fokus garis ke tujuan", x: 50, y: 40, arrow: "bl" }],
+    subtitle: "Enam titik kumpul riil — satu ketuk untuk menuju tujuan.",
+    vo: "act2-4",
+    cursor: { fromX: 86, fromY: 90, toX: 17.4, toY: 48.8 },
+    clickAt: 3.0,
+    callout: { text: "Zoom pas ke tujuan", x: 52, y: 44 },
   },
   {
-    id: "e-data",
+    id: "offline",
     index: "05",
+    title: "Mode Offline",
+    subtitle: "Sinyal hilang? Jaringan jalan tersimpan di perangkat — panduan tetap jalan.",
+    vo: "act2-5",
+    cursor: { fromX: 60, fromY: 93, toX: 94, toY: 86 },
+    clickAt: 3.4,
+    callout: { text: "Fallback deterministik ✓", x: 70, y: 24 },
+  },
+  {
+    id: "multi",
+    index: "06",
+    title: "Multi-Gunung",
+    subtitle: "Empat area gunung — seluruh data mengikuti posisi terbaru Anda.",
+    vo: "act2-6",
+    cursor: { fromX: 94, fromY: 90, toX: 90.3, toY: 57 },
+    clickAt: 3.0,
+    callout: { text: "Pindah area — peta & rute ikut", x: 52, y: 44 },
+  },
+  {
+    id: "data",
+    index: "07",
     title: "Transparansi Data",
     subtitle: "Status jujur per sumber — tanpa angka fiktif.",
-    trimStart: 9,
-    trimEnd: 20.3,
-    callouts: [{ at: 4, text: "Telemetri per sumber", x: 50, y: 35, arrow: "br" }],
-  },
-  {
-    id: "f-offline",
-    index: "06",
-    title: "Mode Offline",
-    subtitle: "Sinyal hilang? Panduan evakuasi tetap tampil.",
-    trimStart: 14,
-    trimEnd: 38.9,
-    callouts: [{ at: 12, text: "Fallback deterministik", x: 70, y: 24, arrow: "bl" }],
-  },
-  {
-    id: "g-multi",
-    index: "07",
-    title: "Multi-Gunung",
-    subtitle: "4 area OSM — peta, jaringan jalan & rute ikut berganti.",
-    trimStart: 49.5,
-    trimEnd: 83.5,
-    callouts: [
-      { at: 3, text: "Pindah area — peta terbang", x: 50, y: 42, arrow: "tl" },
-      { at: 16, text: "Graph jalan & titik kumpul berganti", x: 46, y: 70, arrow: "tr" },
-    ],
+    vo: "act2-7",
+    cursor: { fromX: 88, fromY: 90, toX: 55, toY: 55 },
+    clickAt: 3.0,
+    callout: { text: "Telemetri per sumber ✓", x: 54, y: 38 },
   },
 ];
 
-const TRANSITION = 18;
+const segDur = (s: Seg) => Math.round((VO[s.vo] + 9) * FPS);
+
+// ---- Akt 3 ----
+const ACT3_DUR = Math.round((VO["act3-1"] + VO["act3-2"] + 3.4) * FPS);
+
+export const TOTAL_FRAMES =
+  ACT1_END + SEGMENTS.reduce((a, s) => a + segDur(s), 0) + ACT3_DUR - TRANSITIONS() * (SEGMENTS.length + 1);
+
+function TRANSITIONS() {
+  return 14;
+}
+
+/** Musik Act2+3 (horizon-flare) dengan fade in/out. */
+const UpliftingMusic: React.FC<{ startFrame: number; totalFrames: number }> = ({
+  startFrame,
+  totalFrames,
+}) => {
+  return (
+    <Sequence from={startFrame} durationInFrames={totalFrames}>
+      <Audio
+        src={staticFile("audio/horizon-flare-by-alexander-nakarada-42b150.ogg")}
+        volume={(f) =>
+          interpolate(f, [0, 45, totalFrames - 60, totalFrames - 6], [0, 0.3, 0.3, 0], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          })
+        }
+      />
+    </Sequence>
+  );
+};
 
 export const OssywayDemo: React.FC = () => {
+  const t = TRANSITIONS();
   return (
-    <TransitionSeries>
-      <TransitionSeries.Sequence name="Intro" durationInFrames={140}>
-        <Intro />
-      </TransitionSeries.Sequence>
-      <TransitionSeries.Transition
-        presentation={fade()}
-        timing={linearTiming({ durationInFrames: TRANSITION })}
-      />
-      {SCENES.flatMap((sc, i) => [
-        <TransitionSeries.Sequence
-          key={sc.id}
-          name={`${sc.index} ${sc.title}`}
-          durationInFrames={Math.round((sc.trimEnd - sc.trimStart) * 30)}
-        >
-          <ScreenScene
-            index={sc.index}
-            title={sc.title}
-            src={`footage/${sc.id}.webm`}
-            subtitle={sc.subtitle}
-            callouts={sc.callouts}
-            trimStart={sc.trimStart}
-          />
-        </TransitionSeries.Sequence>,
-        <TransitionSeries.Transition
-          key={`${sc.id}-t`}
-          presentation={i % 2 === 0 ? slide({ direction: "from-right" }) : fade()}
-          timing={linearTiming({ durationInFrames: TRANSITION })}
-        />,
-      ])}
-      <TransitionSeries.Sequence name="Outro" durationInFrames={170}>
-        <Outro />
-      </TransitionSeries.Sequence>
-    </TransitionSeries>
+    <AbsoluteFill style={{ backgroundColor: "#0B0F17" }}>
+      <UpliftingMusic startFrame={ACT1_END - 10} totalFrames={TOTAL_FRAMES - ACT1_END + 10} />
+      <TransitionSeries>
+        <TransitionSeries.Sequence name="Act1" durationInFrames={ACT1_END}>
+          <Act1 timings={ACT1_TIMINGS} />
+        </TransitionSeries.Sequence>
+        <TransitionSeries.Transition presentation={fade()} timing={linearTiming({ durationInFrames: t })} />
+        {SEGMENTS.flatMap((sc, i) => [
+          <TransitionSeries.Sequence
+            key={sc.id}
+            name={`${sc.index} ${sc.title}`}
+            durationInFrames={segDur(sc)}
+          >
+            <DemoSegment
+              index={sc.index}
+              title={sc.title}
+              beforeSrc={`shots/${sc.id}-before.png`}
+              afterSrc={`shots/${sc.id}-after.png`}
+              subtitle={sc.subtitle}
+              voSrc={`audio/${sc.vo}.mp3`}
+              voDur={VO[sc.vo]}
+              cursor={sc.cursor}
+              clickAt={sc.clickAt}
+              callout={sc.callout ? { at: 0, ...sc.callout } : undefined}
+            />
+          </TransitionSeries.Sequence>,
+          <TransitionSeries.Transition
+            key={`${sc.id}-t`}
+            presentation={fade()}
+            timing={linearTiming({ durationInFrames: t })}
+          />,
+        ])}
+        <TransitionSeries.Sequence name="Outro" durationInFrames={ACT3_DUR}>
+          <Outro voDur={VO["act3-1"]} />
+        </TransitionSeries.Sequence>
+      </TransitionSeries>
+    </AbsoluteFill>
   );
 };
