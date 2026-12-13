@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>OSSYWAY — Dokumentasi Lengkap</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Plus+Jakarta+Sans:ital,wght@0,400;0,600;0,800;1,400&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --obsidian:#0E1116; --ink:#1C2430; --kuning:#FFC53D; --biru:#3B82F6;
+    --tosca:#14B8A6; --amber:#F59E0B; --merah:#EF4444; --ungu:#8B5CF6;
+    --pink:#EC4899; --soft:#F5F7FB; --line:#E4E9F2; --muted:#5B6678;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  @page{size:A4;margin:0}
+  html,body{font-family:'Plus Jakarta Sans',sans-serif;color:var(--ink);background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  /* break-BEFORE per section → bab baru selalu halaman baru,
+     tanpa halaman kosong di akhir dokumen (masalah render 13 Des). */
+  .page{break-before:page;padding:34px 40px 46px;min-height:296mm;position:relative}
+  .page:first-of-type{break-before:auto}
+  /* Lanjutan bab (tanpa jeda halaman, tanpa min-height) */
+  .cont{padding:0 40px 40px;position:relative}
+
+  /* ===== FOOTER TETAP ===== */
+  .foot{position:fixed;bottom:0;left:0;right:0;font-family:'JetBrains Mono',monospace;font-size:7.5pt;color:#93A0B4;
+        display:flex;justify-content:space-between;padding:6px 40px;border-top:1px solid var(--line);background:#fff;z-index:99}
+
+  /* ===== TIPOGRAFI ===== */
+  h1,h2,h3,h4{font-family:'Space Grotesk',sans-serif}
+  .kicker{font-family:'JetBrains Mono',monospace;font-size:8.5pt;letter-spacing:.18em;text-transform:uppercase;color:var(--biru);font-weight:600}
+  h2.sec{font-size:24pt;line-height:1.12;margin:6px 0 4px}
+  .lead{font-size:11pt;color:var(--muted);line-height:1.6;max-width:170mm;margin-bottom:16px}
+  p{font-size:10pt;line-height:1.65}
+  b,strong{font-weight:800}
+  .mono{font-family:'JetBrains Mono',monospace}
+
+  /* ===== UMBUL-UMBUL SECTION ===== */
+  .sec-head{border-bottom:3px solid var(--obsidian);padding-bottom:10px;margin-bottom:13px;display:flex;align-items:flex-end;gap:14px}
+  .sec-num{font-family:'Space Grotesk';font-size:34pt;font-weight:700;line-height:.8;color:var(--kuning);-webkit-text-stroke:1.5px var(--obsidian)}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .chip{font-family:'JetBrains Mono';font-size:7.5pt;padding:3px 9px;border-radius:99px;background:var(--soft);border:1px solid var(--line);color:var(--muted)}
+
+  /* ===== KARTU ===== */
+  .grid{display:grid;gap:10px}
+  .g2{grid-template-columns:1fr 1fr}
+  .g3{grid-template-columns:1fr 1fr 1fr}
+  .card{border:1.5px solid var(--line);border-radius:14px;padding:11px 14px;background:#fff;break-inside:avoid}
+  .card h4{font-size:12pt;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+  .card p{font-size:9.3pt;color:#39424F;line-height:1.6}
+  .card .ico{width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:15pt;flex:none}
+  .card.acc-biru{border-top:4px solid var(--biru)}
+  .card.acc-kuning{border-top:4px solid var(--kuning)}
+  .card.acc-tosca{border-top:4px solid var(--tosca)}
+  .card.acc-amber{border-top:4px solid var(--amber)}
+  .card.acc-merah{border-top:4px solid var(--merah)}
+  .card.acc-ungu{border-top:4px solid var(--ungu)}
+
+  /* ===== LABEL LANGKAH ===== */
+  .steps{counter-reset:st;display:grid;gap:7px}
+  .step{display:flex;gap:10px;align-items:flex-start;border:1.5px solid var(--line);border-radius:12px;padding:8px 11px;background:var(--soft);break-inside:avoid}
+  .step::before{counter-increment:st;content:counter(st);font-family:'Space Grotesk';font-weight:700;font-size:12pt;
+    width:26px;height:26px;border-radius:50%;background:var(--obsidian);color:var(--kuning);display:flex;align-items:center;justify-content:center;flex:none}
+  .step .t{font-size:9.5pt;line-height:1.55}
+  .step .t b{display:block;font-size:10pt;margin-bottom:1px}
+
+  /* ===== TABEL ===== */
+  table{width:100%;border-collapse:collapse;font-size:9pt}
+  th{background:var(--obsidian);color:#fff;font-family:'Space Grotesk';font-size:8.5pt;text-align:left;padding:8px 10px;letter-spacing:.03em}
+  td{padding:6px 9px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.45}
+  tr:nth-child(even) td{background:#FAFBFD}
+  td.mono,th.mono{font-family:'JetBrains Mono';font-size:8pt}
+
+  /* ===== BADGE ===== */
+  .badge{display:inline-block;font-family:'JetBrains Mono';font-size:7pt;font-weight:600;padding:2px 8px;border-radius:99px;letter-spacing:.04em}
+  .b-ok{background:#DCFCE7;color:#15803D}
+  .b-info{background:#DBEAFE;color:#1D4ED8}
+  .b-warn{background:#FEF3C7;color:#B45309}
+  .b-err{background:#FEE2E2;color:#B91C1C}
+  .b-ungu{background:#EDE9FE;color:#6D28D9}
+
+  /* ===== CATATAN ===== */
+  .note{border-left:4px solid var(--kuning);background:#FFF9E8;padding:9px 13px;border-radius:0 10px 10px 0;font-size:9.2pt;line-height:1.55;margin:10px 0;break-inside:avoid}
+  .note.info{border-color:var(--biru);background:#EFF6FF}
+  .note.warn{border-color:var(--merah);background:#FEF2F2}
+  .note b{font-family:'Space Grotesk'}
+
+  /* ===== ALUR ===== */
+  .flow{display:flex;align-items:stretch;gap:0;margin:10px 0}
+  .fnode{flex:1;border:1.5px solid var(--obsidian);border-radius:11px;padding:7px 8px;text-align:center;background:#fff;position:relative}
+  .fnode .fi{font-size:16pt}
+  .fnode .ft{font-family:'Space Grotesk';font-weight:700;font-size:8.5pt;margin-top:3px}
+  .fnode .fd{font-size:7.5pt;color:var(--muted);line-height:1.4;margin-top:2px}
+  .farrow{display:flex;align-items:center;padding:0 5px;font-size:14pt;color:var(--kuning);font-weight:700}
+
+  /* ===== KODE ===== */
+  .code{background:var(--obsidian);color:#D7E0EE;border-radius:10px;padding:11px 14px;font-family:'JetBrains Mono';font-size:8pt;line-height:1.7;overflow:hidden}
+  .code .c{color:#7C8AA0}
+  .code .k{color:#FFC53D}
+  .code .s{color:#5EEAD4}
+
+  /* ===== SCREENSHOT ===== */
+  .shot{border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+  .shot img{width:100%;display:block}
+  .shot .cap{font-family:'JetBrains Mono';font-size:7.5pt;color:var(--muted);padding:6px 10px;border-top:1px solid var(--line);background:#FAFBFD}
+
+  /* ===== COVER ===== */
+  .cover{background:var(--obsidian);color:#fff;padding:0;overflow:hidden;display:flex;flex-direction:column}
+  .cover-top{padding:44px 44px 30px;background:
+     radial-gradient(circle at 85% 12%, rgba(59,130,246,.35), transparent 42%),
+     radial-gradient(circle at 12% 88%, rgba(255,197,61,.22), transparent 45%)}
+  .logo-row{display:flex;align-items:center;gap:14px}
+  .logo{width:56px;height:56px}
+  .brand{font-family:'Space Grotesk';font-size:34pt;font-weight:700;letter-spacing:.02em;line-height:1}
+  .brand-sub{font-family:'JetBrains Mono';font-size:8.5pt;letter-spacing:.24em;color:var(--kuning);margin-top:5px}
+  .cover h1{font-size:27pt;line-height:1.15;margin-top:34px;max-width:165mm}
+  .cover h1 em{color:var(--kuning);font-style:normal}
+  .cover .sub{font-size:11.5pt;color:#AEB9CC;margin-top:12px;max-width:160mm;line-height:1.6}
+  .cover-stats{display:flex;gap:10px;margin-top:26px;flex-wrap:wrap}
+  .cstat{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:10px 16px;min-width:104px}
+  .cstat .n{font-family:'Space Grotesk';font-weight:700;font-size:17pt;color:var(--kuning)}
+  .cstat .l{font-size:7.5pt;color:#AEB9CC;letter-spacing:.06em;text-transform:uppercase;margin-top:2px}
+  .cover-mid{flex:1;display:flex;align-items:center;justify-content:center;padding:10px 44px}
+  .cover-img{width:100%;max-width:180mm;border-radius:16px;border:2px solid rgba(255,255,255,.2);overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+  .cover-img img{width:100%;display:block}
+  .cover-bot{background:#161B23;padding:16px 44px;display:flex;justify-content:space-between;align-items:center;font-family:'JetBrains Mono';font-size:8pt;color:#8B97AC}
+  .cover-bot .warn{color:var(--kuning)}
+
+  /* ===== DAFTAR ISI ===== */
+  .toc{display:grid;grid-template-columns:1fr 1fr;gap:10px 26px;margin-top:14px}
+  .toc a{display:flex;gap:10px;align-items:baseline;text-decoration:none;color:var(--ink);border-bottom:1.5px dotted var(--line);padding:7px 2px}
+  .toc .tn{font-family:'Space Grotesk';font-weight:700;color:var(--biru);font-size:11pt;min-width:24px}
+  .toc .tt{font-size:10pt;font-weight:600}
+  .toc .tp{margin-left:auto;font-family:'JetBrains Mono';font-size:8.5pt;color:var(--muted)}
+
+  /* ===== SKENARIO UJI ===== */
+  .tc{border:1.5px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:8px;break-inside:avoid}
+  .tc-head{display:flex;align-items:center;gap:9px;padding:6px 11px;background:var(--soft);border-bottom:1px solid var(--line)}
+  .tc-id{font-family:'JetBrains Mono';font-weight:600;font-size:8.5pt;background:var(--obsidian);color:var(--kuning);padding:2px 8px;border-radius:6px}
+  .tc-title{font-family:'Space Grotesk';font-weight:700;font-size:9.5pt}
+  .tc-body{padding:8px 11px;font-size:8.7pt;line-height:1.5}
+  .tc-body ol{margin-left:16px}
+  .tc-body li{margin-bottom:3px}
+  .expect{background:#F0FDF4;border-left:3px solid #22C55E;padding:6px 10px;border-radius:0 8px 8px 0;margin-top:7px;font-size:8.8pt}
+  .expect b{color:#15803D}
+
+  /* ===== KOLAM WARNA ===== */
+  .palette{display:flex;gap:10px;margin-top:12px}
+  .sw{flex:1;border-radius:12px;overflow:hidden;border:1.5px solid var(--line)}
+  .sw .c{height:52px}
+  .sw .i{padding:8px 10px;font-family:'JetBrains Mono';font-size:7.5pt;line-height:1.6}
+  .sw .i b{display:block;font-size:8.5pt;color:var(--ink)}
+
+  ul.tight{margin:6px 0 0 18px}
+  ul.tight li{font-size:9.3pt;line-height:1.6;margin-bottom:3px}
+  .two{column-count:2;column-gap:26px}
+</style>
+</head>
+<body>
+
+<!-- ============================= HALAMAN 1: COVER ============================= -->
+<section class="page cover">
+  <div class="cover-top">
+    <div class="logo-row">
+      <svg class="logo" viewBox="0 0 56 56" fill="none">
+        <path d="M28 3 L50 15.5 V40.5 L28 53 L6 40.5 V15.5 Z" stroke="#FFC53D" stroke-width="2.5"/>
+        <path d="M10 42 L24 26 L33 35 L47 14" stroke="#3B82F6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="10" cy="42" r="4" fill="#3B82F6"/>
+        <circle cx="47" cy="14" r="4.5" fill="#FFC53D"/>
+      </svg>
+      <div>
+        <div class="brand">OSSYWAY</div>
+        <div class="brand-sub">CORRIDOR &amp; EVACUATION WAYFINDER</div>
+      </div>
+    </div>
+    <h1>Dokumentasi Lengkap:<br><em>Fungsi Fitur, Cara Kerja, Panduan Pakai &amp; Skenario Pengujian</em></h1>
+    <p class="sub">Panduan ramah untuk siapa saja — dari pengguna awam hingga juri hackathon. Dilengkapi gambar layar, alur langkah-demi-langkah, dan 16 skenario uji siap pakai.</p>
+    <div class="cover-stats">
+      <div class="cstat"><div class="n">4</div><div class="l">Area Gunung</div></div>
+      <div class="cstat"><div class="n">22</div><div class="l">Titik Kumpul</div></div>
+      <div class="cstat"><div class="n">100%</div><div class="l">Serverless</div></div>
+      <div class="cstat"><div class="n">5,07 MB</div><div class="l">APK Android</div></div>
+      <div class="cstat"><div class="n">&lt;3 dtk</div><div class="l">Respons AI</div></div>
+    </div>
+  </div>
+  <div class="cover-mid">
+    <div class="cover-img"><img src="../desktop-home-1440.png" alt="Tampilan utama OSSYWAY"></div>
+  </div>
+  <div class="cover-bot">
+    <span>v1.0 · 13 Desember 2026 · MAGMA Hackathon 2026</span>
+    <span class="warn">⚠ BUKAN KANAL PERINGATAN RESMI PVMBG</span>
+  </div>
+</section>
+
+<!-- ============================= HALAMAN 2: DAFTAR ISI + IKHTISAR ============================= -->
+<section class="page">
+  <div class="sec-head">
+    <div class="sec-num">00</div>
+    <div>
+      <div class="kicker">Mulai dari sini</div>
+      <h2 class="sec">Daftar Isi &amp; Ikhtisar</h2>
+    </div>
+  </div>
+
+  <div class="toc">
+    <a href="#s1"><span class="tn">01</span><span class="tt">OSSYWAY Itu Apa?</span><span class="tp">3</span></a>
+    <a href="#s6"><span class="tn">06</span><span class="tt">Cara Kerja di Balik Layar</span><span class="tp">12</span></a>
+    <a href="#s2"><span class="tn">02</span><span class="tt">Kenapa Perlu Ada?</span><span class="tp">4</span></a>
+    <a href="#s7"><span class="tn">07</span><span class="tt">Aturan Main (Kepatuhan MAGMA)</span><span class="tp">13</span></a>
+    <a href="#s3"><span class="tn">03</span><span class="tt">8 Fitur Utama</span><span class="tp">5</span></a>
+    <a href="#s8"><span class="tn">08</span><span class="tt">Skenario Pengujian (16 TC)</span><span class="tp">14</span></a>
+    <a href="#s4"><span class="tn">04</span><span class="tt">Cara Pakai Step-by-Step</span><span class="tp">7</span></a>
+    <a href="#s9"><span class="tn">09</span><span class="tt">Identitas Visual &amp; Troubleshooting</span><span class="tp">17</span></a>
+    <a href="#s5"><span class="tn">05</span><span class="tt">Ilustrasi Layar</span><span class="tp">10</span></a>
+    <a href="#s10"><span class="tn">10</span><span class="tt">Akses, Lisensi &amp; Kredit</span><span class="tp">18</span></a>
+  </div>
+
+  <div class="note info" style="margin-top:20px">
+    <b>Cara membaca dokumen ini:</b> bab <span class="mono">01–02</span> untuk memahami gambaran besar · bab <span class="mono">03</span> menjelaskan tiap fitur satu per satu · bab <span class="mono">04–05</span> panduan praktis bergambar · bab <span class="mono">06–07</span> untuk yang ingin tahu teknisnya · bab <span class="mono">08</span> adalah panduan pengujian resmi.
+  </div>
+
+  <div class="grid g3" style="margin-top:6px">
+    <div class="card acc-biru">
+      <h4><span class="ico" style="background:#DBEAFE">🎯</span>Untuk Pengguna Awam</h4>
+      <p>Baca Bab 3 (fitur) lalu Bab 4 (cara pakai). Cukup 10 menit untuk paham seluruh aplikasi.</p>
+    </div>
+    <div class="card acc-kuning">
+      <h4><span class="ico" style="background:#FEF3C7">🧪</span>Untuk Penguji / Juri</h4>
+      <p>Langsung ke Bab 8: 16 test case langkah-demi-langkah lengkap dengan tanda "lolos".</p>
+    </div>
+    <div class="card acc-ungu">
+      <h4><span class="ico" style="background:#EDE9FE">🛠</span>Untuk Developer</h4>
+      <p>Bab 6 (arsitektur), Bab 7 (aturan MAGMA), Bab 10 (akses &amp; lisensi kode).</p>
+    </div>
+  </div>
+
+  <h3 style="margin-top:22px;font-size:13pt">Ringkasan dalam 6 kalimat</h3>
+  <p style="margin-top:6px">
+    <b>OSSYWAY</b> adalah aplikasi web &amp; Android yang membantu warga sekitar gunung berapi menentukan <b>jalur evakuasi paling aman</b> saat terjadi aktivitas vulkanik.
+    Ia menggabungkan <b>data resmi MAGMA Indonesia (PVMBG)</b>, peta jalan, lokasi titik kumpul, dan laporan lapangan menjadi satu layar mudah dibaca.
+    Pengguna cukup membuka aplikasi — <b>lokasi &amp; gunung terdekat terdeteksi otomatis</b> — lalu menekan satu tombol untuk mendapat rute, peringatan, dan rekomendasi titik kumpul.
+    Ada juga <b>asisten AI</b> yang menjawab pertanyaan seputar bahaya dengan bahasa manusia, namun jawabannya selalu ditopang aturan hitung yang bisa diverifikasi.
+    Seluruh sistem berjalan <b>100% serverless di Cloudflare</b> — tanpa server pribadi, tanpa biaya operasional, dengan anggaran gratis.
+    Dan yang terpenting: <b>OSSYWAY bukan kanal peringatan resmi PVMBG</b> — untuk keadaan darurat, ikuti selalu arahan petugas setempat dan kanal resmi BPBD/PVMBG.
+  </p>
+</section>
+<!-- ============================= HALAMAN 3: BAB 1 ============================= -->
+<section class="page" id="s1">
+  <div class="sec-head">
+    <div class="sec-num">01</div>
+    <div>
+      <div class="kicker">Gambaran besar</div>
+      <h2 class="sec">OSSYWAY Itu Apa?</h2>
+      <div class="chips"><span class="chip">EVAKUASI VULKANIK</span><span class="chip">WEB + ANDROID</span><span class="chip">BAHASA INDONESIA</span></div>
+    </div>
+  </div>
+
+  <p class="lead">Bayangkan Anda tinggal di kaki Gunung Semeru. Suatu pagi, status gunung naik menjadi <b>WASPADA</b>. Pertanyaan pertama yang muncul: <i>"Ke mana saya harus pergi? Lewat jalan mana? Apakah jalan itu masih aman?"</i> — <b>OSSYWAY menjawab ketiganya dalam satu ketukan.</b></p>
+
+  <div class="grid g2">
+    <div class="card acc-biru">
+      <h4><span class="ico" style="background:#DBEAFE">🧭</span>Apa fungsinya?</h4>
+      <p>Memberi <b>rute evakuasi teraman</b> dari posisi Anda menuju titik kumpul terdekat, lengkap dengan perkiraan waktu tiba, peringatan bahaya di sepanjang jalan, dan alternatif rute kedua/ketiga bila jalur utama terganggu.</p>
+    </div>
+    <div class="card acc-kuning">
+      <h4><span class="ico" style="background:#FEF3C7">👤</span>Untuk siapa?</h4>
+      <p>Warga sekitar 4 gunung berapi (Bromo, Merapi, Semeru, Sinabung), relawan, petugas lapangan, dan siapa pun yang ingin tahu kondisi bahaya vulkanik di sekitarnya — <b>tanpa perlu ahli teknis</b>.</p>
+    </div>
+    <div class="card acc-tosca">
+      <h4><span class="ico" style="background:#CCFBF1">📱</span>Bentuknya?</h4>
+      <p><b>Web app</b> (buka di browser apa pun) + <b>APK Android</b> 5,07 MB yang bisa diinstal offline-friendly. Tampilan menyesuaikan layar HP maupun laptop.</p>
+    </div>
+    <div class="card acc-ungu">
+      <h4><span class="ico" style="background:#EDE9FE">💰</span>Biar berapa?</h4>
+      <p><b>Rp0 operasional.</b> Seluruh infrastruktur memakai lapisan gratis Cloudflare (Workers, Pages, KV) + data terbuka (OpenStreetMap, Open-Meteo, FIRMS NASA). Kode terbuka untuk umum.</p>
+    </div>
+  </div>
+
+  <div class="note">
+    <b>Analogi sederhana:</b> OSSYWAY itu seperti <b>GPS navigasi khusus bencana</b>. Google Maps bilang "jarak tercepat"; OSSYWAY bilang <b>"jarak paling AMAN"</b> — ia menghindari jalan yang terkena aliran lahar, awan panas, atau laporan warga yang menyebut jalan terputus.
+  </div>
+
+  <h3 style="font-size:13pt;margin-top:16px">Perbedaan dengan aplikasi peta biasa</h3>
+  <table style="margin-top:8px">
+    <tr><th style="width:26%">Aspek</th><th style="width:37%">Peta Biasa</th><th>OSSYWAY</th></tr>
+    <tr><td><b>Tujuan rute</b></td><td>Tercepat / terdekat</td><td><b>Paling aman dari bahaya vulkanik</b> (menghindari zona bahaya &amp; laporan lapangan)</td></tr>
+    <tr><td><b>Sumber bahaya</b></td><td>Tidak ada</td><td>Status MAGMA resmi + KRB + aliran lahar + titik panas + laporan warga</td></tr>
+    <tr><td><b>Tujuan akhir</b></td><td>Alamat / tempat cari</td><td><b>Titik kumpul (shelter) resmi</b> — sekolah, balai desa, lapangan</td></tr>
+    <tr><td><b>Info cadangan</b></td><td>Sinyal hilang = mati</td><td>Data dasar (peta, shelter, status) <b>tersimpan di dalam aplikasi</b> → tetap terbaca</td></tr>
+    <tr><td><b>Bahasa bahaya</b></td><td>Tidak ada</td><td>Level WASPADA → SIAGA → AWAS + maknanya dijelaskan dengan bahasa manusia</td></tr>
+  </table>
+</section>
+
+<!-- ============================= HALAMAN 4: BAB 2 ============================= -->
+<section class="page" id="s2">
+  <div class="sec-head">
+    <div class="sec-num">02</div>
+    <div>
+      <div class="kicker">Latar belakang</div>
+      <h2 class="sec">Kenapa Perlu Ada?</h2>
+      <div class="chips"><span class="chip">MASALAH NYATA</span><span class="chip">SOLUSI TERUKUR</span></div>
+    </div>
+  </div>
+
+  <div class="grid g3">
+    <div class="card acc-merah">
+      <h4><span class="ico" style="background:#FEE2E2">1</span>Informasi tercecer</h4>
+      <p>Status gunung ada di situs PVMBG, curah hujan di aplikasi lain, laporan jalan di grup WhatsApp. Saat darurat, <b>orang panik membuka banyak aplikasi sekaligus</b> — waktu habis untuk bolak-balik, bukan untuk lari.</p>
+    </div>
+    <div class="card acc-amber">
+      <h4><span class="ico" style="background:#FEF3C7">2</span>"Rute tercepat" belum tentu aman</h4>
+      <p>Navigasi biasa tidak tahu bahwa jalan di depan terkena <b>aliran lahar atau ditutup longsor</b>. Hasilnya, warga justru melewati area berbahaya karena algoritma mengejar jarak terpendek.</p>
+    </div>
+    <div class="card acc-biru">
+      <h4><span class="ico" style="background:#DBEAFE">3</span>Sinyal &amp; kondisi darurat</h4>
+      <p>Saat erupsi, jaringan bisa padam. Aplikasi yang <b>100% bergantung internet</b> ikut mati — persis saat informasinya paling dibutuhkan. OSSYWAY menyimpan data inti di perangkat.</p>
+    </div>
+  </div>
+
+  <div class="sec-head" style="margin-top:26px">
+    <div class="sec-num" style="font-size:26pt">✓</div>
+    <div>
+      <div class="kicker">Jawaban OSSYWAY</div>
+      <h2 class="sec" style="font-size:18pt">Satu layar, empat kebutuhan terpenuhi</h2>
+    </div>
+  </div>
+
+  <div class="flow">
+    <div class="fnode"><div class="fi">📡</div><div class="ft">TAHU KONDISINYA</div><div class="fd">Status gunung, hujan, titik panas — terkini</div></div>
+    <div class="farrow">→</div>
+    <div class="fnode"><div class="fi">📍</div><div class="ft">TAHU POSISINYA</div><div class="fd">Lokasi &amp; area gunung terdeteksi otomatis</div></div>
+    <div class="farrow">→</div>
+    <div class="fnode"><div class="fi">🧭</div><div class="ft">TAHU JALURNYA</div><div class="fd">Rute aman + ETA + alternatif</div></div>
+    <div class="farrow">→</div>
+    <div class="fnode"><div class="fi">🗣</div><div class="ft">TAHU MAKNANYA</div><div class="fd">Asisten AI menjelaskan dengan bahasa manusia</div></div>
+  </div>
+
+  <h3 style="font-size:13pt;margin-top:14px">Kepatuhan aturan MAGMA Hackathon 2026</h3>
+  <p style="font-size:9.5pt;color:var(--muted);margin-top:4px">Setiap aturan kompetisi dipenuhi oleh mekanisme nyata dalam kode — bukan klaim kosong.</p>
+  <table style="margin-top:8px">
+    <tr><th class="mono" style="width:34%">Aturan</th><th>Implementasi di OSSYWAY</th></tr>
+    <tr><td class="mono">Server-side Worker</td><td>Semua panggilan API MAGMA terjadi di <b>Cloudflare Worker</b> (<span class="mono">/api/magma/*</span>) — kunci API tak pernah menyentuh browser</td></tr>
+    <tr><td class="mono">Login ≤1×/jam (sukses)</td><td>Cache KV <span class="mono">magma:status</span> 1 jam + rate-limit in-memory Worker</td></tr>
+    <tr><td class="mono">Login ≤10×/jam (gagal)</td><td>Token bucket per-IP; setelah 10 gagal/jam → 429, klien otomatis memakai <b>data cadangan lokal</b></td></tr>
+    <tr><td class="mono">No polling &lt;3 detik</td><td>Refresh manual + jadwal 5 menit; tak ada interval lebih cepat dari itu</td></tr>
+    <tr><td class="mono">Wajib cache KV</td><td>3 kunci: <span class="mono">magma:status</span>, <span class="mono">magma:reports</span>, <span class="mono">magma:cache_meta</span></td></tr>
+    <tr><td class="mono">Tanpa secrets di repo</td><td>Kunci hanya di <span class="mono">.env</span> (di-gitignore) + env Worker</td></tr>
+    <tr><td class="mono">Atribusi wajib</td><td>Footer tiap layar: <i>"Sumber: MAGMA Indonesia, PVMBG · bukan kanal peringatan resmi PVMBG"</i> + kredit © OpenStreetMap contributors</td></tr>
+    <tr><td class="mono">HTTPS &amp; audit</td><td>Semua endpoint HTTPS; <span class="mono">npm audit</span> = 0 kerentanan</td></tr>
+  </table>
+</section>
+
+<!-- ============================= HALAMAN 5-6: BAB 3 FITUR ============================= -->
+<section class="page" id="s3">
+  <div class="sec-head">
+    <div class="sec-num">03</div>
+    <div>
+      <div class="kicker">Inti dokumen</div>
+      <h2 class="sec">8 Fitur Utama &amp; Cara Kerjanya</h2>
+      <div class="chips"><span class="chip">FUNGSI</span><span class="chip">MEKANISME</span><span class="chip">CONTOH KASUS</span></div>
+    </div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card acc-biru">
+      <h4><span class="ico" style="background:#DBEAFE">🗺</span>1 · Peta Evakuasi Interaktif</h4>
+      <p><b>Fungsi:</b> menampilkan peta hidup berisi titik kumpul, jaringan jalan, zona bahaya (KRB, aliran lahar, awan panas), dan posisi Anda.</p>
+      <p style="margin-top:5px"><b>Cara kerja:</b> peta MapLibre memuat GeoJSON jaringan jalan (±1,7 MB) + shelter. Zona bahaya dilapis warna: <span class="badge b-err">merah</span> zona rawan, <span class="badge b-warn">kuning</span> aliran lahar, <span class="badge b-info">biru</span> area aman.</p>
+      <p style="margin-top:5px"><b>Contoh:</b> buka tab <b>Peta</b> → ketuk titik kumpul untuk lihat nama, kapasitas, dan rute dari posisi Anda.</p>
+    </div>
+    <div class="card acc-kuning">
+      <h4><span class="ico" style="background:#FEF3C7">🧭</span>2 · Rute Aman Alternatif</h4>
+      <p><b>Fungsi:</b> menghitung jalur teraman dari posisi Anda ke titik kumpul — plus 2 rute cadangan.</p>
+      <p style="margin-top:5px"><b>Cara kerja:</b> algoritma <b>A*</b> di jaringan jalan, dengan <b>penalti/blokir otomatis</b> untuk ruas jalan yang terkena lahar, ditutup laporan warga, atau masuk zona KRB. Hasilnya diurutkan: Rute 1 (utama), Rute 2 &amp; 3 (alternatif).</p>
+      <p style="margin-top:5px"><b>Contoh:</b> jalan utama dilaporkan terputus → OSSYWAY otomatis menawar jalan lain tanpa Anda mencari sendiri.</p>
+    </div>
+    <div class="card acc-tosca">
+      <h4><span class="ico" style="background:#CCFBF1">📍</span>3 · Deteksi Lokasi &amp; Area Otomatis</h4>
+      <p><b>Fungsi:</b> langsung tahu Anda berada dekat gunung mana, tanpa pengaturan manual.</p>
+      <p style="margin-top:5px"><b>Cara kerja:</b> GPS/IP → dicocokkan ke 4 area (Bromo, Merapi, Semeru, Sinabung) → data area itu (peta, shelter, status) dimuat otomatis. Bisa juga diganti manual lewat chip nama gunung.</p>
+      <p style="margin-top:5px"><b>Contoh:</b> berada di Malang → otomatis memakai data <b>Bromo</b>; pindah ke Yogyakarta → cukup ketuk chip <b>Merapi</b>.</p>
+    </div>
+    <div class="card acc-amber">
+      <h4><span class="ico" style="background:#FEF3C7">📊</span>4 · Dashboard Status Bahaya</h4>
+      <p><b>Fungsi:</b> ikhtisar kondisi terkini dalam satu layar: level gunung, kegempaan, curah hujan, titik panas, laporan warga.</p>
+      <p style="margin-top:5px"><b>Cara kerja:</b> Worker mengambil data resmi MAGMA (status, laporan aktivitas), Open-Meteo (hujan), FIRMS NASA (titik panas) → disimpan di <b>cache KV 1 jam</b> → ditampilkan dengan badge warna level (NORMAL/WASPADA/SIAGA/AWAS).</p>
+      <p style="margin-top:5px"><b>Contoh:</b> panel menampilkan <span class="badge b-warn">LEVEL II WASPADA</span> + "Hujan 1 mm/jam di Bromo".</p>
+    </div>
+  </div>
+
+  <div class="note info">
+    <b>Kunci desain:</b> keempat fitur di atas saling terhubung — lokasi menentukan area, area menentukan data bahaya, data bahaya menentukan rute, dan rute ditampilkan di peta. Satu ketukan "Mulai Evakuasi" menjalankan seluruh rantai ini.
+  </div>
+</section>
+
+<section class="page">
+  <div class="sec-head">
+    <div class="sec-num">03</div>
+    <div>
+      <div class="kicker">Bagian lanjutan</div>
+      <h2 class="sec">8 Fitur (lanjutan: 5–8)</h2>
+    </div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card acc-ungu">
+      <h4><span class="ico" style="background:#EDE9FE">🤖</span>5 · Asisten AI Lapangan</h4>
+      <p><b>Fungsi:</b> menjawab pertanyaan bebas ("Apa arti WASPADA?", "Jalur mana yang aman buat motor?") dengan bahasa manusia.</p>
+      <p style="margin-top:5px"><b>Cara kerja:</b> pertanyaan + konteks (lokasi, status, rute) dikirim ke Worker → <b>LLM menghasilkan jawaban</b>, tetapi <b>keputusan tetap dari mesin aturan</b> (kartu keputusan berisi rute, ETA, peringatan). Jika AI gagal/timeout → jawaban aturan tetap muncul (tidak pernah kosong).</p>
+      <p style="margin-top:5px"><b>Contoh:</b> tanya "Boleh bawa mobil?" → jawaban menjelaskan + kartu keputusan menunjukkan rute &amp; titik kumpul yang bisa disimpan ke peta.</p>
+    </div>
+    <div class="card acc-merah">
+      <h4><span class="ico" style="background:#FEE2E2">⚠</span>6 · Peringatan Dini &amp; Laporan Lapangan</h4>
+      <p><b>Fungsi:</b> memberi peringatan berjenjang + menerima/ menampilkan laporan warga (jalan putus, lahar, asap).</p>
+      <p style="margin-top:5px"><b>Cara kerja:</b> peringatan muncul sebagai <b>banner di atas layar</b> sesuai level bahaya. Laporan lapangan masuk ke Worker, lalu <b>langsung mempengaruhi perhitungan rute</b> (jalan ber-laporan putus otomatis dihindari).</p>
+      <p style="margin-top:5px"><b>Contoh:</b> laporan "Jalan Pronojiwo terputus" → rute melewati Pronojiwo otomatis diblokir dan diganti.</p>
+    </div>
+    <div class="card acc-biru">
+      <h4><span class="ico" style="background:#DBEAFE">📶</span>7 · Mode Cadangan Offline-Friendly</h4>
+      <p><b>Fungsi:</b> aplikasi tetap berguna saat server/ jaringan bermasalah.</p>
+      <p style="margin-top:5px"><b>Cara kerja:</b> data inti (peta, shelter, aturan keputusan, status cadangan) disimpan sebagai aset lokal + cache. Bila Worker gagal → banner jujur <b>"Sumber data: cadangan lokal"</b> muncul, fungsinya tetap jalan.</p>
+      <p style="margin-top:5px"><b>Contoh:</b> kuota habis → peta &amp; rute tetap terbaca dari data bawaan aplikasi.</p>
+    </div>
+    <div class="card acc-tosca">
+      <h4><span class="ico" style="background:#CCFBF1">⬇</span>8 · Unduh Aplikasi Android (APK)</h4>
+      <p><b>Fungsi:</b> memasang OSSYWAY di HP agar mudah diakses — termasuk dari layar utama.</p>
+      <p style="margin-top:5px"><b>Cara kerja:</b> web di-<b>wrap jadi APK</b> (Capacitor) berukuran 5,07 MB. Fitur identik dengan versi web; ikon &amp; splash bawaan OSSYWAY.</p>
+      <p style="margin-top:5px"><b>Contoh:</b> unduh dari halaman <b>Unduh Aplikasi Android</b> → izinkan "instal dari sumber tak dikenal" → selesai.</p>
+    </div>
+  </div>
+
+  <h3 style="font-size:13pt;margin-top:20px">Peta fitur → lokasi di aplikasi</h3>
+  <table style="margin-top:8px">
+    <tr><th>Fitur</th><th>Tab / Halaman</th><th>Tanda pengenal</th></tr>
+    <tr><td>Peta Evakuasi</td><td class="mono">Peta</td><td>Peta besar + panel rute di samping</td></tr>
+    <tr><td>Rute Aman</td><td class="mono">Peta → "Mulai Evakuasi"</td><td>Kartu "RUTE AMAN &amp; ALTERNATIF" (Rute 1/2/3)</td></tr>
+    <tr><td>Deteksi Lokasi</td><td>Semua halaman</td><td>Chip nama gunung (mis. <span class="badge b-info">Bromo</span>) di header</td></tr>
+    <tr><td>Dashboard Status</td><td class="mono">Beranda</td><td>Kartu level + panel cuaca/gempa/panas</td></tr>
+    <tr><td>Asisten AI</td><td class="mono">Asisten AI</td><td>Kolom chat + kartu keputusan</td></tr>
+    <tr><td>Peringatan &amp; Laporan</td><td>Semua halaman</td><td>Banner kuning/merah di atas + tab laporan</td></tr>
+    <tr><td>Mode Cadangan</td><td>Semua halaman</td><td>Footer: <span class="mono">Sumber data: …</span></td></tr>
+    <tr><td>Unduh APK</td><td class="mono">Unduh Aplikasi Android</td><td>Tombol unduh + petunjuk instalasi</td></tr>
+  </table>
+</section>
+
+<!-- ============================= HALAMAN 7: BAB 4 CARA PAKAI ============================= -->
+<section class="page" id="s4">
+  <div class="sec-head">
+    <div class="sec-num">04</div>
+    <div>
+      <div class="kicker">Panduan praktis</div>
+      <h2 class="sec">Cara Pakai Step-by-Step</h2>
+      <div class="chips"><span class="chip">UNTUK PEMULA</span><span class="chip">4 SKENARIO</span></div>
+    </div>
+  </div>
+
+  <h3 style="font-size:13pt">🆕 Skenario A — Baru pertama kali buka</h3>
+  <div class="steps" style="margin-top:8px">
+    <div class="step"><div class="t"><b>Buka aplikasi</b>Kunjungi <span class="mono">ossyway.pages.dev</span> di browser, atau buka ikon OSSYWAY di HP (setelah instal APK). Tidak perlu daftar / login.</div></div>
+    <div class="step"><div class="t"><b>Izinkan lokasi (opsional)</b>Pilih <b>Izinkan</b> agar area gunung terdeteksi otomatis. Menolak pun tidak masalah — Anda bisa memilih area manual.</div></div>
+    <div class="step"><div class="t"><b>Lihat status di Beranda</b>Perhatikan kartu besar berisi level bahaya (mis. <span class="badge b-warn">WASPADA</span>) dan panel data di bawahnya. Itu kondisi terkini gunung Anda.</div></div>
+    <div class="step"><div class="t"><b>Selesai!</b>Sekarang Anda siap memakai fitur rute &amp; asisten kapan pun dibutuhkan.</div></div>
+  </div>
+
+  <h3 style="font-size:13pt;margin-top:18px">🚨 Skenario B — Saat status naik (yang paling penting)</h3>
+  <div class="steps" style="margin-top:8px">
+    <div class="step"><div class="t"><b>Buka tab Peta</b>Tampilan peta menunjukkan posisi Anda, zona bahaya, dan titik kumpul di sekitar.</div></div>
+    <div class="step"><div class="t"><b>Tekan tombol utama "Mulai Evakuasi"</b>Satu tombol ini menghitung rute aman ke titik kumpul terdekat yang paling layak.</div></div>
+    <div class="step"><div class="t"><b>Baca kartu RUTE AMAN &amp; ALTERNATIF</b>Tercantum tujuan, jarak, perkiraan waktu tiba (ETA), dan peringatan di sepanjang jalan. <b>Rute 2 &amp; 3</b> tersedia bila jalur utama terganggu.</div></div>
+    <div class="step"><div class="t"><b>Iktui rute di peta</b>Garis rute tergambar jelas di peta. Bila ada laporan jalan putus, rute otomatis sudah menghindarinya.</div></div>
+    <div class="step"><div class="t"><b>Sampai titik kumpul</b>Ikuti rambu/arah petugas. OSSYWAY hanyalah bantu navigasi — <b>keputusan akhir ada di petugas lapangan</b>.</div></div>
+  </div>
+
+  <div class="note warn"><b>Penting:</b> OSSYWAY <b>bukan kanal peringatan resmi PVMBG</b>. Untuk keadaan darurat, dengarkan pengumuman resmi, arah petugas BPBD/BPBD, dan evakuasi sesuai instruksi setempat.</div>
+</section>
+
+<section class="cont">
+  <div class="sec-head">
+    <div class="sec-num">04</div>
+    <div>
+      <div class="kicker">Panduan praktis (lanjutan)</div>
+      <h2 class="sec">Cara Pakai: Skenario C &amp; D</h2>
+    </div>
+  </div>
+
+  <h3 style="font-size:13pt">🗣 Skenario C — Bertanya ke Asisten AI</h3>
+  <div class="steps" style="margin-top:8px">
+    <div class="step"><div class="t"><b>Buka tab Asisten AI</b>Kolom chat kosong siap dipakai. Contoh pertanyaan disediakan sebagai inspirasi.</div></div>
+    <div class="step"><div class="t"><b>Ketik pertanyaan Anda</b>Contoh: <i>"Apa arti level WASPADA?"</i>, <i>"Jalur mana yang aman untuk motor?"</i>, <i>"Berapa jauh titik kumpul terdekat?"</i></div></div>
+    <div class="step"><div class="t"><b>Baca jawaban + kartu keputusan</b>AI menjawab dengan bahasa manusia. Di bawahnya muncul <b>kartu keputusan</b> berisi rute &amp; rekomendasi nyata dari mesin aturan (bukan karangan AI).</div></div>
+    <div class="step"><div class="t"><b>Simpan ke peta bila perlu</b>Tombol pada kartu (mis. "Lihat di peta: Rute pilihan → titik kumpul") membawa Anda langsung ke tab Peta dengan fokus rute tersebut.</div></div>
+  </div>
+
+  <h3 style="font-size:13pt;margin-top:18px">🛠 Skenario D — Memasang APK Android</h3>
+  <div class="steps" style="margin-top:8px">
+    <div class="step"><div class="t"><b>Buka halaman unduh</b>Di aplikasi, pilih tab <b>Unduh Aplikasi Android</b> (atau langsung ke halaman web-nya).</div></div>
+    <div class="step"><div class="t"><b>Unduh file APK</b>Tekan tombol unduh — ukurannya hanya <b>5,07 MB</b> (ringan, hemat kuota).</div></div>
+    <div class="step"><div class="t"><b>Izinkan instalasi</b>Saat diminta, pilih <b>"Instal dari sumber ini"</b> / izinkan browser menginstal aplikasi. Ini normal untuk APK di luar Play Store.</div></div>
+    <div class="step"><div class="t"><b>Buka OSSYWAY dari layar utama</b>Ikon OSSYWAY muncul di daftar aplikasi. Keduanya (web &amp; APK) isinya sama persis.</div></div>
+  </div>
+
+  <div class="grid g2" style="margin-top:18px">
+    <div class="card acc-kuning">
+      <h4><span class="ico" style="background:#FEF3C7">💡</span>Tips singkat</h4>
+      <ul class="tight">
+        <li><b>Ganti area</b> → ketuk chip nama gunung di header.</li>
+        <li><b>Muat ulang data</b> → tombol segarkan; jadwal otomatis tiap 5 menit.</li>
+        <li><b>Laporan jalan</b> → kirim lewat tab laporan; rute langsung menyesuaikan.</li>
+        <li><b>Data terasa basi</b> → lihat footer "Sumber data" untuk tahu asalnya.</li>
+      </ul>
+    </div>
+    <div class="card acc-biru">
+      <h4><span class="ico" style="background:#DBEAFE">♿</span>Aksesibilitas &amp; kecepatan</h4>
+      <ul class="tight">
+        <li>Kontras tinggi (teks gelap di latar terang) → mudah dibaca saat panik.</li>
+        <li>Ukuran tombol besar → aman ditekan satu tangan di HP.</li>
+        <li>Bahasa Indonesia sepenuhnya → tanpa istilah asing tanpa penjelasan.</li>
+        <li>Responsif 375–1440 px → nyaman di HP maupun laptop.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============================= HALAMAN 8: BAB 5 ILUSTRASI ============================= -->
+<section class="page" id="s5">
+  <div class="sec-head">
+    <div class="sec-num">05</div>
+    <div>
+      <div class="kicker">Bukti visual</div>
+      <h2 class="sec">Ilustrasi Layar</h2>
+      <div class="chips"><span class="chip">TANGKAPAN LAYAR ASLI</span></div>
+    </div>
+  </div>
+
+  <div class="grid g2">
+    <div class="shot">
+      <img src="../shot-1440.png" alt="Beranda desktop">
+      <div class="cap">Gambar 1 — BERANDA (desktop): kartu level bahaya + panel data + banner sumber data</div>
+    </div>
+    <div class="shot">
+      <img src="../audit-map-1440-v2.png" alt="Peta evakuasi desktop">
+      <div class="cap">Gambar 2 — PETA EVAKUASI: zona bahaya, rute, &amp; titik kumpul</div>
+    </div>
+    <div class="shot">
+      <img src="../shot-1440-assistant.png" alt="Asisten AI">
+      <div class="cap">Gambar 3 — ASISTEN AI: chat + kartu keputusan rute</div>
+    </div>
+    <div class="shot">
+      <img src="../shot-1440-tab-kumpul.png" alt="Daftar titik kumpul">
+      <div class="cap">Gambar 4 — TITIK KUMPUL: daftar shelter + jarak &amp; ETA dari posisi Anda</div>
+    </div>
+  </div>
+
+  <div class="grid g3" style="margin-top:12px">
+    <div class="shot">
+      <img src="../shot-390.png" alt="Mobile beranda">
+      <div class="cap">Gambar 5 — Mobile 390px</div>
+    </div>
+    <div class="shot">
+      <img src="../shot-412.png" alt="Mobile 412px">
+      <div class="cap">Gambar 6 — Mobile 412px</div>
+    </div>
+    <div class="shot">
+      <img src="../page-2026-12-13T08-46-09-887Z.png" alt="Fokus rute di peta">
+      <div class="cap">Gambar 7 — Fokus rute dari kartu AI (jarak 18,8 km)</div>
+    </div>
+  </div>
+
+  <div class="note"><b>Catatan gambar:</b> seluruh tangkapan layar di atas diambil langsung dari aplikasi yang berjalan (bukan desain mock-up), sehingga tampilan di perangkat Anda akan identik.</div>
+</section>
+<!-- ============================= HALAMAN 9: BAB 6 CARA KERJA ============================= -->
+<section class="page" id="s6">
+  <div class="sec-head">
+    <div class="sec-num">06</div>
+    <div>
+      <div class="kicker">Untuk yang penasaran</div>
+      <h2 class="sec">Cara Kerja di Balik Layar</h2>
+      <div class="chips"><span class="chip">ARSITEKTUR</span><span class="chip">100% SERVERLESS</span><span class="chip">GRATIS</span></div>
+    </div>
+  </div>
+
+  <p class="lead">OSSYWAY terdiri dari <b>3 lapis</b> yang saling bertukar data lewat HTTPS — berjalan di jaringan Cloudflare global, tanpa server milik sendiri.</p>
+
+  <div class="flow">
+    <div class="fnode" style="border-color:var(--biru)"><div class="fi">📱</div><div class="ft">KLIEN (Browser / APK)</div><div class="fd">React + MapLibre · tampilkan peta, kartu rute, chat AI</div></div>
+    <div class="farrow">⇄</div>
+    <div class="fnode" style="border-color:var(--kuning)"><div class="fi">Worker</div><div class="ft">CLOUDFLARE WORKER</div><div class="fd">Juru bicara resmi ke MAGMA · rate-limit · cache KV</div></div>
+    <div class="farrow">⇄</div>
+    <div class="fnode" style="border-color:var(--tosca)"><div class="fi">🗄</div><div class="ft">SUMBER DATA</div><div class="fd">MAGMA PVMBG · Open-Meteo · FIRMS NASA · OSM · LLM</div></div>
+  </div>
+
+  <h3 style="font-size:13pt;margin-top:8px">Perjalanan satu permintaan status (contoh konkret)</h3>
+  <div class="steps" style="margin-top:8px">
+    <div class="step"><div class="t"><b>Buka aplikasi</b>Klien memanggil <span class="mono">GET /api/magma/status</span> pada Worker Cloudflare.</div></div>
+    <div class="step"><div class="t"><b>Worker cek cache KV</b>Data berumur &lt; 1 jam → <b>langsung dibalas dari cache</b>, tanpa memanggil MAGMA (aturan ≤1 login/jam).</div></div>
+    <div class="step"><div class="t"><b>Cache kadaluarsa → ambil resmi</b>Worker ambil ke API MAGMA (kunci hanya di Worker), simpan ke KV + catat waktu ambilnya.</div></div>
+    <div class="step"><div class="t"><b>Klien menerima + fallback siap</b>Bila gagal → <b>data cadangan lokal</b> + banner jujur "Sumber data: cadangan lokal".</div></div>
+  </div>
+
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card acc-tosca">
+      <h4><span class="ico" style="background:#CCFBF1">🧮</span>Bagaimana rute dihitung?</h4>
+      <p>Jaringan jalan OpenStreetMap dimuat sebagai graf (simpul = perempatan). Algoritma <b>A*</b> mencari jalan ke tiap titik kumpul dengan <b>denda/blokir</b> pada ruas yang terkena zona bahaya, aliran lahar, atau laporan warga. Tiga hasil terbaik disajikan sebagai Rute 1/2/3.</p>
+    </div>
+    <div class="card acc-ungu">
+      <h4><span class="ico" style="background:#EDE9FE">🤖</span>Bagaimana AI dijaga tidak mengarang?</h4>
+      <p>LLM hanya <b>menjelaskan</b>, bukan memutuskan. Keputusan (rute, ETA, peringatan) selalu dihitung mesin aturan lebih dulu; jawaban AI hanya membawanya sebagai konteks. Bila AI gagal/terlalu lama → jawaban aturan tetap tampil, jadi tak ada "karangan AI" yang bisa menyesatkan.</p>
+    </div>
+  </div>
+
+  <h3 style="font-size:13pt;margin-top:16px">Spesifikasi teknis ringkas</h3>
+  <table style="margin-top:8px">
+    <tr><th style="width:30%">Komponen</th><th>Teknologi</th></tr>
+    <tr><td class="mono">Frontend</td><td>React + TypeScript + Vite · MapLibre GL (peta) · Tailwind CSS</td></tr>
+    <tr><td class="mono">Backend</td><td>Cloudflare Workers (server-side) · Cloudflare KV (cache 1 jam)</td></tr>
+    <tr><td class="mono">Mobile</td><td>Capacitor → APK Android (5,07 MB)</td></tr>
+  </table>
+</section>
+
+<!-- ============================= HALAMAN 10: BAB 7 ATURAN ============================= -->
+<section class="page" id="s7">
+  <div class="sec-head">
+    <div class="sec-num">07</div>
+    <div>
+      <div class="kicker">Kepatuhan</div>
+      <h2 class="sec">Aturan Main MAGMA 2026</h2>
+      <div class="chips"><span class="chip">WAJIB DIPATUHI</span><span class="chip">SUDAH DIIMPLEMENTASIKAN</span></div>
+    </div>
+  </div>
+
+  <p class="lead">Kompetisi menetapkan aturan ketat agar data resmi tidak disalahgunakan. Berikut aturannya beserta bukti implementasinya di kode OSSYWAY.</p>
+
+  <table>
+    <tr><th class="mono" style="width:5mm">#</th><th style="width:52mm">Aturan Kompetisi</th><th>Bukti di OSSYWAY</th></tr>
+    <tr>
+      <td class="mono">1</td>
+      <td><b>Server-side Worker</b><br><span style="font-size:8.3pt;color:var(--muted)">Panggilan API resmi harus dari server, bukan browser</span></td>
+      <td>Seluruh akses API MAGMA lewat <span class="mono">/api/magma/*</span> di Cloudflare Worker. Kunci API <b>tak pernah</b> masuk bundle browser (dicek: <span class="mono">.env</span> + gitignore).</td>
+    </tr>
+    <tr>
+      <td class="mono">2</td>
+      <td><b>Login ≤1×/jam saat sukses</b></td>
+      <td>Cache KV <span class="mono">magma:status</span> dengan TTL 1 jam. Selama cache hidup, Worker <b>tidak menghubungi MAGMA sama sekali</b> → jauh di bawah 1×/jam.</td>
+    </tr>
+    <tr>
+      <td class="mono">3</td>
+      <td><b>Login ≤10×/jam saat gagal</b></td>
+      <td>Rate-limiter token-bucket per-IP di Worker (10 percobaan gagal/jam). Melewati batas → <span class="mono">429</span> + klien langsung jatuh ke <b>data cadangan lokal</b> tanpa retry agresif.</td>
+    </tr>
+    <tr>
+      <td class="mono">4</td>
+      <td><b>Dilarang polling &lt;3 detik</b></td>
+      <td>Tidak ada interval otomatis di bawah 3 detik. Muat ulang = manual (tombol) atau jadwal <b>5 menit</b>.</td>
+    </tr>
+    <tr>
+      <td class="mono">5</td>
+      <td><b>Wajib memakai cache KV</b></td>
+      <td>3 kunci KV aktif: <span class="mono">magma:status</span>, <span class="mono">magma:reports</span>, <span class="mono">magma:cache_meta</span> (meta dipakai untuk menampilkan "Sinkron …" di footer).</td>
+    </tr>
+    <tr>
+      <td class="mono">6</td>
+      <td><b>Tanpa secrets di repo</b></td>
+      <td>Kunci hanya ada di <span class="mono">.env</span> (ter-gitignore) &amp; environment Worker. <span class="mono">.env.example</span> hanya berisi placeholder.</td>
+    </tr>
+    <tr>
+      <td class="mono">7</td>
+      <td><b>Atribusi wajib</b></td>
+      <td>Footer tiap layar: <i>"Sumber: MAGMA Indonesia, PVMBG · bukan kanal peringatan resmi PVMBG"</i> · <i>"© OpenStreetMap contributors"</i> · kredit data lain (Open-Meteo, FIRMS NASA).</td>
+    </tr>
+    <tr>
+      <td class="mono">8</td>
+      <td><b>HTTPS &amp; keamanan</b></td>
+      <td>Pages &amp; Worker otomatis HTTPS · CORS dibatasi origin resmi · <span class="mono">npm audit</span> = <span class="badge b-ok">0 kerentanan</span>.</td>
+    </tr>
+  </table>
+
+  <div class="note warn" style="margin-top:14px">
+    <b>Batasan yang disengaja:</b> OSSYWAY <b>tidak pernah</b> mengambil endpoint di luar dokumentasi resmi Postman MAGMA, tidak melakukan scraping, dan tidak menyimpan data pribadi pengguna (tak ada akun, tak ada pelacakan). Lokasi diproses hanya di perangkat Anda.
+  </div>
+
+  <div class="grid g3" style="margin-top:6px">
+    <div class="card acc-biru"><h4><span class="ico" style="background:#DBEAFE">🔒</span>Privasi</h4><p>Tanpa akun &amp; tanpa pelacakan. Lokasi hanya dipakai untuk menghitung rute di perangkat.</p></div>
+    <div class="card acc-tosca"><h4><span class="ico" style="background:#CCFBF1">💵</span>Biaya</h4><p>Semua memakai lapisan gratis → Rp0/bulan selama dalam kuota gratis Cloudflare.</p></div>
+    <div class="card acc-kuning"><h4><span class="ico" style="background:#FEF3C7">🌍</span>Data terbuka</h4><p>OSM (ODbL), Open-Meteo, FIRMS NASA — semua bebas dipakai dengan atribusi.</p></div>
+  </div>
+</section>
+
+<!-- ============================= HALAMAN 11-13: BAB 8 PENGUJIAN ============================= -->
+<section class="page" id="s8">
+  <div class="sec-head">
+    <div class="sec-num">08</div>
+    <div>
+      <div class="kicker">Untuk penguji &amp; juri</div>
+      <h2 class="sec">Skenario Pengujian (16 Test Case)</h2>
+      <div class="chips"><span class="chip">LANGKAH DEMI LANGKAH</span><span class="chip">ADA TANDA "LOLOS"</span></div>
+    </div>
+  </div>
+
+  <p class="lead">Setiap test case punya <b>langkah</b> dan <b>tanda lolos</b> yang jelas. Jalankan berurutan — total ±20 menit. Status <span class="badge b-ok">LOLOS</span> berarti aplikasi berperilaku sesuai harapan.</p>
+
+  <div class="tc">
+    <div class="tc-head"><span class="tc-id">TC-01</span><span class="tc-title">Halaman termuat &amp; atribusi tampil</span><span class="badge b-ok" style="margin-left:auto">FUNGSIONAL</span></div>
+    <div class="tc-body">
+      <ol><li>Buka <span class="mono">https://ossyway.pages.dev</span>.</li><li>Tunggu hingga peta/tampilan utama muncul (±5 detik).</li></ol>
+      <div class="expect"><b>✓ Lolos bila:</b> logo OSSYWAY + menu tab terlihat, dan di bagian bawah ada baris <span class="mono">"Sumber: MAGMA Indonesia, PVMBG · bukan kanal peringatan resmi PVMBG"</span> beserta kredit <span class="mono">© OpenStreetMap contributors</span>.</div>
+    </div>
+  </div>
+
+  <div class="tc">
+    <div class="tc-head"><span class="tc-id">TC-02</span><span class="tc-title">Deteksi area otomatis / ganti area manual</span><span class="badge b-ok" style="margin-left:auto">FUNGSIONAL</span></div>
+    <div class="tc-body">
+      <ol><li>Perhatikan chip nama gunung di header (mis. <span class="badge b-info">Bromo</span>).</li><li>Klik chip tersebut → pilih gunung lain (mis. <b>Semeru</b>).</li></ol>
+      <div class="expect"><b>✓ Lolos bila:</b> chip berubah jadi <b>Semeru</b>, data (status &amp; titik kumpul) menyesuaikan, dan daftar shelter menampilkan nama-nama titik kumpul Semeru (mis. SD Supiturang).</div>
+    </div>
+  </div>
+
+  <div class="tc">
+    <div class="tc-head"><span class="tc-id">TC-03</span><span class="tc-title">Dashboard status bahaya menampilkan level</span><span class="badge b-ok" style="margin-left:auto">FUNGSIONAL</span></div>
+    <div class="tc-body">
+      <ol><li>Buka tab <b>Beranda</b>.</li><li>Amati kartu besar status &amp; panel data (hujan, gempa, titik panas).</li></ol>
+      <div class="expect"><b>✓ Lolos bila:</b> terlihat badge level (NORMAL/WASPADA/SIAGA/AWAS) + angka data (curah hujan dsb.) tanpa label <i>undefined</i>/<i>NaN</i>. Jika server sedang pakai data cadangan → footer menyebut <span class="mono">Sumber data: cadangan lokal</span>.</div>
+    </div>
+  </div>
+
+  <div class="tc">
+    <div class="tc-head"><span class="tc-id">TC-04</span><span class="tc-title">Peta menampilkan titik kumpul &amp; zona bahaya</span><span class="badge b-ok" style="margin-left:auto">VISUAL</span></div>
+    <div class="tc-body">
+      <ol><li>Buka tab <b>Peta</b>.</li><li>Perbesar/kecilkan peta dan geser ke area gunung.</li></ol>
+      <div class="expect"><b>✓ Lolos bila:</b> terlihat penanda titik kumpul (marker shelter), lapisan zona bahaya berwarna, dan jaringan jalan. Klik salah satu shelter → muncul info nama &amp; jarak.</div>
+    </div>
+  </div>
+
+  <div class="tc">
+    <div class="tc-head"><span class="tc-id">TC-05</span><span class="tc-title">Rute evakuasi terhitung (Rute 1/2/3)</span><span class="badge b-ok" style="margin-left:auto">FUNGSIONAL</span></div>
+    <div class="tc-body">
+      <ol><li>Pastikan lokasi terisi (izin GPS, atau klik di peta untuk menaruh titik posisi).</li><li>Tekan tombol utama <b>"Mulai Evakuasi"</b>.</li></ol>
+      <div class="expect"><b>✓ Lolos bila:</b> muncul kartu <b>RUTE AMAN &amp; ALTERNATIF</b> dengan minimal Rute 1 berisi tujuan, jarak, dan ETA — plus Rute 2/3 sebagai alternatif. Garis rute tergambar di peta.</div>
+    </div>
+  </div>
+
+  <div class="tc">
+    <div class="tc-head"><span class="tc-id">TC-06</span><span class="tc-title">Laporan jalan putus mengubah rute</span><span class="badge b-warn" style="margin-left:auto">LANJUTAN</span></div>
+    <div class="tc-body">
+      <ol><li>Buka tab laporan lapangan → kirim laporan <b>"Jalan terputus"</b> di ruas yang dilalui rute.</li><li>Klik muat ulang → hitung ulang rute.</li></ol>
+      <div class="expect"><b>✓ Lolos bila:</b> rute baru menghindari ruas tersebut (berubah jalur / pindah ke Rute alternatif), dan laporan tampil di daftar laporan.</div>
+    </div>
+  </div>
+
+  <div class="tc">
+    <div class="tc-head"><span class="tc-id">TC-07</span><span class="tc-title">Asisten AI menjawab + kartu keputusan</span><span class="badge b-ok" style="margin-left:auto">FUNGSIONAL</span></div>
+    <div class="tc-body">
+      <ol><li>Buka tab <b>Asisten AI</b>.</li><li>Ketik: <i>"Apa yang harus saya lakukan sekarang?"</i> → Enter.</li></ol>
+      <div class="expect"><b>✓ Lolos bila:</b> jawaban teks muncul dalam bahasa manusia (±3 detik), DAN di bawahnya ada <b>kartu keputusan</b> berisi poin rekomendasi + rute/ETA. Jika AI lambat → tetap ada jawaban aturan (tak kosong).</div>
+    </div>
+  </div>
+
+  <div class="tc">
+    <div class="tc-head"><span class="tc-id">TC-08</span><span class="tc-title">Kartu AI bisa difokuskan ke peta</span><span class="badge b-ok" style="margin-left:auto">REGRESI 13 DES</span></div>
+    <div class="tc-body">
+      <ol><li>Setelah TC-07, klik tombol pada kartu keputusan (mis. <b>"Lihat di peta: Rute pilihan → …"</b>).</li></ol>
+      <div class="expect"><b>✓ Lolos bila:</b> berpindah ke tab Peta, popup label rute muncul, <b>garis fokus kuning</b> menghubungkan posisi → titik kumpul, dan tombol <b>"Reset ke rute pilihan"</b> tampil di kiri atas peta. <i>Berlaku juga saat area berbeda dengan lokasi GPS.</i></div>
+    </div>
+  </div>
+</section>
+
+<section class="cont">
+  <div class="sec-head">
+    <div class="sec-num">08</div>
+    <div>
+      <div class="kicker">Pengujian (lanjutan)</div>
+      <h2 class="sec">Test Case 09–16</h2>
+    </div>
+  </div>
+
+  <div class="tc">
+    <div class="tc-head"><span class="tc-id">TC-09</span><span class="tc-title">Peringatan Dini tampil sesuai level</span><span class="badge b-ok" style="margin-left:auto">FUNGSIONAL</span></div>
+    <div class="tc-body">
+      <ol><li>Lihat bagian atas layar di halaman mana pun.</li></ol>
+      <div class="expect"><b>✓ Lolos bila:</b> banner peringatan tampil mengikuti level status (kuning untuk WASPADA, merah untuk SIAGA/AWAS) dan berisi teks yang bisa dibaca — bukan angka mentah.</div>
+    </div>
+  </div>
+
+  <div class="tc">
+    <div class="tc-head"><span class="tc-id">TC-10</span><span class="tc-title">Data segar (bukan jam membeku)</span><span class="badge b-ok" style="margin-left:auto">REGRESI 13 DES</span></div>
+    <div class="tc-body">
+      <ol><li>Catat jam sekarang (WIB).</li><li>Di footer, baca label <b>"Diperbarui …"</b> dan <b>"Pipeline: …"</b>.</li><li>Muat ulang halaman beberapa menit kemudian, baca lagi.</li></ol>
+      <div class="expect"><b>✓ Lolos bila:</b> jam pada label <b>mengikuti waktu permintaan data</b> (bukan menempel di satu angka statis mis. "17:00 WIB" selamanya). Pada mode langsung tertulis <span class="mono">diambil HH:MM WIB</span>.</div>
+    </div>
+  </div>
+
+  <div class="tc">
+    <div class="tc-head"><span class="tc-id">TC-11</span><span class="tc-title">Mode cadangan saat server bermasalah</span><span class="badge b-ok" style="margin-left:auto">KETANGGUHAN</span></div>
+    <div class="tc-body">
+      <ol><li>Matikan koneksi internet sesaat (atau pakai mode pesawat), lalu muat ulang halaman.</li><li>Nyalakan koneksi lagi → muat ulang.</li></ol>
+      <div class="expect"><b>✓ Lolos bila:</b> saat offline, aplikasi menampilkan data cadangan + jujur bahwa itu cadangan; saat online kembali, data pulih normal. Aplikasi <b>tidak pernah</b> crash/hang.</div>
+    </div>
+  </div>
+
+  <div class="tc">
+    <div class="tc-head"><span class="tc-id">TC-12</span><span class="tc-title">Responsif HP (375–412 px)</span><span class="badge b-ok" style="margin-left:auto">UI</span></div>
+    <div class="tc-body">
+      <ol><li>Buka aplikasi di HP (atau devtools mode perangkat, lebar 390px).</li><li>Kunjungi semua tab: Beranda, Peta, Asisten, Titik Aman, Unduh.</li></ol>
+      <div class="expect"><b>✓ Lolos bila:</b> tak ada teks terpotong horizontal, tombol mudah ditekan, peta tetap interaktif, dan navigasi tab tetap terlihat.</div>
+    </div>
+  </div>
+
+  <div class="tc">
+    <div class="tc-head"><span class="tc-id">TC-13</span><span class="tc-title">Unduh &amp; instal APK Android</span><span class="badge b-ok" style="margin-left:auto">MOBILE</span></div>
+    <div class="tc-body">
+      <ol><li>Buka tab <b>Unduh Aplikasi Android</b> → unduh APK (5,07 MB).</li><li>Buka file → izinkan instalasi → buka aplikasi.</li></ol>
+      <div class="expect"><b>✓ Lolos bila:</b> instalasi sukses, ikon OSSYWAY muncul, dan isi aplikasi identik dengan versi web (fitur rute &amp; AI berfungsi).</div>
+    </div>
+  </div>
+
+  <div class="tc">
+    <div class="tc-head"><span class="tc-id">TC-14</span><span class="tc-title">Kecepatan &amp; performa</span><span class="badge b-ok" style="margin-left:auto">PERFORMA</span></div>
+    <div class="tc-body">
+      <ol><li>Buka halaman dengan DevTools → tab Network/Performance (opsional).</li></ol>
+      <div class="expect"><b>✓ Lolos bila:</b> tampilan utama muncul &lt; 5 detik di jaringan rumah biasa; pemanggilan status tidak berulang tiap beberapa detik (tak ada polling agresif — jadwal 5 menit / manual).</div>
+    </div>
+  </div>
+
+  <div class="tc">
+    <div class="tc-head"><span class="tc-id">TC-15</span><span class="tc-title">Keamanan &amp; kepatuhan</span><span class="badge b-ok" style="margin-left:auto">KEAMANAN</span></div>
+    <div class="tc-body">
+      <ol><li>Buka tab Network saat memuat ulang → periksa request ke <span class="mono">/api/magma/*</span>.</li><li>Cari string API key di "View Source" halaman.</li></ol>
+      <div class="expect"><b>✓ Lolos bila:</b> semua request status berjalan lewat <b>Worker (server)</b>, URL tidak memuat kunci rahasia, dan halaman HTTPS (ikon gembok). <span class="mono">npm audit</span> pada repo = 0 kerentanan.</div>
+    </div>
+  </div>
+
+  <div class="tc">
+    <div class="tc-head"><span class="tc-id">TC-16</span><span class="tc-title">Bahasa &amp; konsistensi istilah</span><span class="badge b-ok" style="margin-left:auto">KONTEN</span></div>
+    <div class="tc-body">
+      <ol><li>Jelajahi seluruh tab dan baca teksnya.</li></ol>
+      <div class="expect"><b>✓ Lolos bila:</b> seluruh antarmuka berbahasa Indonesia, tidak ada teks mentah/kunci kode yang bocor, dan disclaimer <b>"bukan kanal peringatan resmi PVMBG"</b> konsisten di footer.</div>
+    </div>
+  </div>
+
+  <div class="note info"><b>Ringkasan hasil:</b> TC-01…TC-16 mencakup fungsionalitas, visual, ketangguhan, mobile, performa, keamanan, dan konten. Untuk laporan uji, tandai tiap baris dengan ✓/✗ dan catat tangkapan layar bukti.</div>
+</section>
+
+<!-- ============================= HALAMAN 14: BAB 9 ============================= -->
+<section class="page" id="s9">
+  <div class="sec-head">
+    <div class="sec-num">09</div>
+    <div>
+      <div class="kicker">Identitas &amp; masalah umum</div>
+      <h2 class="sec">Identitas Visual &amp; Troubleshooting</h2>
+    </div>
+  </div>
+
+  <h3 style="font-size:13pt">🎨 Palet warna resmi OSSYWAY</h3>
+  <p style="font-size:9.5pt;color:var(--muted);margin-top:3px">Warna dipakai konsisten di seluruh aplikasi — punya arti, bukan sekadar hiasan.</p>
+  <div class="palette">
+    <div class="sw"><div class="c" style="background:#0E1116"></div><div class="i"><b>Obsidian</b>#0E1116<br>Latar utama &amp; teks berat</div></div>
+    <div class="sw"><div class="c" style="background:#3B82F6"></div><div class="i"><b>Biru Sinyal</b>#3B82F6<br>Tombol utama &amp; aksen informasi</div></div>
+    <div class="sw"><div class="c" style="background:#FFC53D"></div><div class="i"><b>Kuning Waspada</b>#FFC53D<br>Peringatan &amp; sorotan rute</div></div>
+    <div class="sw"><div class="c" style="background:#14B8A6"></div><div class="i"><b>Tosca Aman</b>#14B8A6<br>Titik kumpul &amp; status aman</div></div>
+    <div class="sw"><div class="c" style="background:#EF4444"></div><div class="i"><b>Merah Bahaya</b>#EF4444<br>Zona rawan &amp; status kritis</div></div>
+  </div>
+
+  <div class="grid g2" style="margin-top:18px">
+    <div class="card acc-biru">
+      <h4><span class="ico" style="background:#DBEAFE">🔤</span>Tipografi</h4>
+      <p><b>Space Grotesk</b> — judul (tegas &amp; modern) · <b>Plus Jakarta Sans</b> — isi (nyaman dibaca) · <b>JetBrains Mono</b> — data teknis (jam, ukuran, kode).</p>
+    </div>
+    <div class="card acc-kuning">
+      <h4><span class="ico" style="background:#FEF3C7">◇</span>Logo</h4>
+      <p>Segi enam heksagon (perisai) + garis rute zigzag dari titik biru (posisi Anda) ke titik kuning (titik kumpul) — ringkasan visual dari fungsi OSSYWAY.</p>
+    </div>
+  </div>
+
+  <h3 style="font-size:13pt;margin-top:20px">🧯 Troubleshooting — masalah umum &amp; solusinya</h3>
+  <table style="margin-top:8px">
+    <tr><th style="width:44%">Masalah</th><th>Penyebab &amp; Solusi</th></tr>
+    <tr><td><b>Footer menulis "cadangan lokal"</b></td><td>Server sedang memakai data cadangan (kuota/rate-limit). <b>Bukan error</b> — fungsionalitas tetap jalan; data akan pulih otomatis saat cache terisi.</td></tr>
+    <tr><td><b>Jam "Diperbarui" tidak bergerak</b></td><td>Label mengikuti <b>waktu permintaan terakhir</b>. Muat ulang halaman → jam ikut terbaru (lihat TC-10).</td></tr>
+    <tr><td><b>Rute tidak muncul</b></td><td>Lokasi belum terisi / titik di luar jaringan jalan. Klik di peta untuk menaruh posisi, lalu tekan "Mulai Evakuasi" lagi.</td></tr>
+    <tr><td><b>AI lambat / tidak menjawab</b></td><td>Jaringan sibuk atau LLM sedang padam → kartu keputusan aturan tetap tampil. Coba kirim ulang dalam beberapa detik.</td></tr>
+    <tr><td><b>APK tidak bisa dipasang</b></td><td>Android memblokir sumber tak dikenal → saat dialog muncul, pilih <b>Izinkan</b>. (Pengaturan → Aplikasi → instalasi sumber tak dikenal, untuk versi Android lama.)</td></tr>
+    <tr><td><b>Peta tidak memuat</b></td><td>Butuh internet untuk ubin peta pertama kali. Cek koneksi; setelah itu sebagian data sudah tersimpan.</td></tr>
+    <tr><td><b>Status gunung tidak sesuai PVMBG</b></td><td>Selalu verifikasi ke kanal resmi. OSSYWAY adalah <b>alat bantu navigasi</b>, bukan sumber peringatan resmi.</td></tr>
+  </table>
+</section>
+
+<!-- ============================= HALAMAN 15: BAB 10 ============================= -->
+<section class="page" id="s10">
+  <div class="sec-head">
+    <div class="sec-num">10</div>
+    <div>
+      <div class="kicker">Penutup</div>
+      <h2 class="sec">Akses, Lisensi &amp; Kredit</h2>
+    </div>
+  </div>
+
+  <div class="grid g3">
+    <div class="card acc-biru">
+      <h4><span class="ico" style="background:#DBEAFE">🌐</span>Akses</h4>
+      <p><b>Web:</b> <span class="mono">https://ossyway.pages.dev</span><br><b>APK:</b> halaman Unduh di aplikasi / GitHub Releases (v0.1.0)<br><b>Kode:</b> <span class="mono">github.com/bangdhidotcom/ossyway</span></p>
+    </div>
+    <div class="card acc-tosca">
+      <h4><span class="ico" style="background:#CCFBF1">📜</span>Lisensi</h4>
+      <p>Kode sumber OSSYWAY terbuka. Data peta © <b>OpenStreetMap contributors</b> (ODbL). Data cuaca Open-Meteo, titik panas FIRMS NASA — bebas pakai dengan atribusi.</p>
+    </div>
+    <div class="card acc-kuning">
+      <h4><span class="ico" style="background:#FEF3C7">🙏</span>Disclaimer</h4>
+      <p><b>OSSYWAY bukan kanal peringatan resmi PVMBG.</b> Untuk keadaan darurat, ikuti pengumuman resmi dan arahan petugas setempat.</p>
+    </div>
+  </div>
+
+  <h3 style="font-size:13pt;margin-top:20px">Sumber data &amp; kredit</h3>
+  <table style="margin-top:8px">
+    <tr><th style="width:38%">Sumber</th><th>Dipakai untuk</th></tr>
+    <tr><td><b>MAGMA Indonesia (PVMBG)</b></td><td>Status gunung, laporan aktivitas, informasi bahaya resmi — via Worker sesuai dokumentasi resmi</td></tr>
+    <tr><td><b>© OpenStreetMap contributors</b></td><td>Jaringan jalan, nama jalan, geometri (lisensi ODbL)</td></tr>
+    <tr><td><b>Open-Meteo</b></td><td>Curah hujan &amp; prakiraan cuaca</td></tr>
+    <tr><td><b>NASA FIRMS</b></td><td>Titik panas / hotspots</td></tr>
+    <tr><td><b>Google Gemini TTS</b></td><td>Suara narator video demo (Charon &amp; Puck)</td></tr>
+    <tr><td><b>Remotion</b></td><td>Render video demo</td></tr>
+  </table>
+
+  <div class="note" style="margin-top:18px">
+    <b>Checklist akhir untuk penguji:</b> TC-01 s/d TC-16 (Bab 8) · pastikan atribusi tampil (TC-01) · pastikan tak ada kunci rahasia di halaman (TC-15) · pastikan disclaimer "bukan kanal peringatan resmi PVMBG" terbaca (TC-16).
+  </div>
+
+  <div style="margin-top:26px;text-align:center;padding:26px;border:2px solid var(--obsidian);border-radius:16px;background:var(--obsidian);color:#fff">
+    <div style="font-family:'JetBrains Mono';font-size:8pt;letter-spacing:.2em;color:var(--kuning)">OSSYWAY · CORRIDOR &amp; EVACUATION WAYFINDER</div>
+    <div style="font-family:'Space Grotesk';font-size:19pt;font-weight:700;margin-top:8px">Terima kasih sudah menguji OSSYWAY</div>
+    <div style="font-size:9.5pt;color:#AEB9CC;margin-top:6px">Dokumen ini dihasilkan dari kode berjalan · 13 Desember 2026 · MAGMA Hackathon 2026</div>
+  </div>
+</section>
+
+<div class="foot">
+  <span>OSSYWAY — Dokumentasi v1.0</span>
+  <span>Sumber: MAGMA Indonesia, PVMBG · bukan kanal peringatan resmi PVMBG</span>
+  <span>© OpenStreetMap contributors</span>
+</div>
+
+</body>
+</html>
