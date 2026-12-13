@@ -154,6 +154,9 @@
   ul.tight{margin:6px 0 0 18px}
   ul.tight li{font-size:9.3pt;line-height:1.6;margin-bottom:3px}
   .two{column-count:2;column-gap:26px}
+  /* Tabel padat (daftar sumber data) */
+  .tbl-dense td{font-size:7.8pt;line-height:1.3;padding:3.8px 7px}
+  .tbl-dense th{padding:5px 7px;font-size:7.8pt}
 </style>
 </head>
 <body>
@@ -204,15 +207,15 @@
 
   <div class="toc">
     <a href="#s1"><span class="tn">01</span><span class="tt">OSSYWAY Itu Apa?</span><span class="tp">3</span></a>
-    <a href="#s6"><span class="tn">06</span><span class="tt">Cara Kerja di Balik Layar</span><span class="tp">12</span></a>
+    <a href="#s6"><span class="tn">06</span><span class="tt">Cara Kerja &amp; Sumber Data</span><span class="tp">12</span></a>
     <a href="#s2"><span class="tn">02</span><span class="tt">Kenapa Perlu Ada?</span><span class="tp">4</span></a>
-    <a href="#s7"><span class="tn">07</span><span class="tt">Aturan Main (Kepatuhan MAGMA)</span><span class="tp">13</span></a>
+    <a href="#s7"><span class="tn">07</span><span class="tt">Aturan Main (Kepatuhan MAGMA)</span><span class="tp">14</span></a>
     <a href="#s3"><span class="tn">03</span><span class="tt">8 Fitur Utama</span><span class="tp">5</span></a>
-    <a href="#s8"><span class="tn">08</span><span class="tt">Skenario Pengujian (16 TC)</span><span class="tp">14</span></a>
+    <a href="#s8"><span class="tn">08</span><span class="tt">Skenario Pengujian (16 TC)</span><span class="tp">15</span></a>
     <a href="#s4"><span class="tn">04</span><span class="tt">Cara Pakai Step-by-Step</span><span class="tp">7</span></a>
-    <a href="#s9"><span class="tn">09</span><span class="tt">Identitas Visual &amp; Troubleshooting</span><span class="tp">17</span></a>
+    <a href="#s9"><span class="tn">09</span><span class="tt">Identitas Visual &amp; Troubleshooting</span><span class="tp">18</span></a>
     <a href="#s5"><span class="tn">05</span><span class="tt">Ilustrasi Layar</span><span class="tp">10</span></a>
-    <a href="#s10"><span class="tn">10</span><span class="tt">Akses, Lisensi &amp; Kredit</span><span class="tp">18</span></a>
+    <a href="#s10"><span class="tn">10</span><span class="tt">Akses, Lisensi &amp; Kredit</span><span class="tp">19</span></a>
   </div>
 
   <div class="note info" style="margin-top:20px">
@@ -618,6 +621,99 @@
 </section>
 
 <!-- ============================= HALAMAN 10: BAB 7 ATURAN ============================= -->
+<!-- ============================= HALAMAN: SUMBER DATA ============================= -->
+<section class="page" id="s6b">
+  <div class="sec-head">
+    <div class="sec-num">06</div>
+    <div>
+      <div class="kicker">Transparansi data</div>
+      <h2 class="sec">Sumber Data Lengkap &amp; Alasannya</h2>
+      <div class="chips"><span class="chip">11 SUMBER</span><span class="chip">BERBAUR TOKEN &amp; GRATIS</span><span class="chip">KEY HANYA DI WORKER</span></div>
+    </div>
+  </div>
+
+  <p class="lead">OSSYWAY mengambil data dari <b>11 sumber</b> — ada yang bertoken (hanya di server) dan ada yang terbuka: data apa, untuk apa, dan kenapa sumber itu dipilih.</p>
+
+  <table class="tbl-dense">
+    <tr>
+      <th style="width:34mm">Sumber</th>
+      <th style="width:46mm">Data &amp; cara akses</th>
+      <th style="width:52mm">Dipakai untuk apa di OSSYWAY</th>
+      <th>Kenapa sumber ini?</th>
+    </tr>
+    <tr>
+      <td><b>MAGMA Indonesia (PVMBG)</b><br><span class="mono" style="font-size:7.4pt">vsi.esdm.go.id/data</span><br><span class="badge b-err">TOKEN</span></td>
+      <td>Status &amp; laporan aktivitas gunung. Login stakeholder pakai <span class="mono">MAGMA_APP_ID</span> + <span class="mono">MAGMA_SECRET_KEY</span> — <b>hanya di Worker</b>, ≤1×/jam + cache KV 1 jam</td>
+      <td>Dashboard level bahaya (NORMAL→AWAS), banner peringatan dini, konteks kartu AI, footer "Sinkron"</td>
+      <td><b>Wajib aturan kompetisi</b> (Bagian 2) + satu-satunya sumber status resmi PVMBG</td>
+    </tr>
+    <tr>
+      <td><b>NASA FIRMS</b> (VIIRS SNPP NRT)<br><span class="mono" style="font-size:7.4pt">firms.modaps.eosdis.nasa.gov</span><br><span class="badge b-err">KEY</span></td>
+      <td>Titik panas / hotspots 7 hari terakhir. Kunci <span class="mono">MAP_KEY</span> — <b>hanya di Worker</b> (<span class="mono">/api/firms</span>)</td>
+      <td>Layer "Anomali Termal Satelit" di peta &amp; halaman Data (NASA EONET/FIRMS)</td>
+      <td>Satelit resmi NASA, gratis registrasi, cakupan global <b>near-real-time</b></td>
+    </tr>
+    <tr>
+      <td><b>Open-Meteo</b><br><span class="mono" style="font-size:7.4pt">api.open-meteo.com</span><br><span class="badge b-ok">TANPA KEY</span></td>
+      <td>Curah hujan &amp; cuaca. Terbuka, tanpa registrasi, tanpa kunci</td>
+      <td>Panel hujan di dashboard + konteks pertanyaan AI ("hujan turun di sekitar Anda…")</td>
+      <td>Gratis total &amp; tanpa API key, latensi rendah — cukup untuk kebutuhan satu titik koordinat</td>
+    </tr>
+    <tr>
+      <td><b>Google Gemini</b><br><span class="mono" style="font-size:7.4pt">generativelanguage.googleapis.com</span><br><span class="badge b-err">KEY</span></td>
+      <td>LLM penjawab pertanyaan. Kunci <span class="mono">GEMINI_API_KEY</span> — <b>hanya di Worker</b> (<span class="mono">/api/ai/answer</span>)</td>
+      <td>Jawaban bahasa manusia di tab Asisten AI (selalu dijembatani kartu keputusan mesin aturan)</td>
+          <td>Kualitas bahasa Indonesia terkuat di kelasnya + tersedia kuota gratis</td>
+    </tr>
+    <tr>
+      <td><b>Groq</b><br><span class="mono" style="font-size:7.4pt">api.groq.com</span><br><span class="badge b-err">KEY</span></td>
+      <td>LLM cadangan. Kunci <span class="mono">GROQ_API_KEY</span> — <b>hanya di Worker</b></td>
+      <td>Dipakai otomatis bila Gemini gagal/timeout; bila keduanya gagal → jawaban aturan deterministik</td>
+      <td><b>Redundansi dua provider</b> — asisten tak pernah jadi titik mati (lihat TC-07)</td>
+    </tr>
+    <tr>
+      <td><b>OpenStreetMap — tile</b><br><span class="mono" style="font-size:7.4pt">tile.openstreetmap.org</span><br><span class="badge b-ok">TANPA KEY</span></td>
+      <td>Ubin gambar peta (raster). Terbuka, tanpa kunci</td>
+      <td>Latar peta interaktif di semua halaman</td>
+      <td>Standar peta terbuka dunia; aturan proyek mewajibkan OSM + atribusi (§2.1.8)</td>
+    </tr>
+    <tr>
+      <td><b>OpenStreetMap — data jalan</b><br><span class="badge b-ok">TANPA KEY</span> <span class="badge b-info">LOKAL</span></td>
+      <td>Graf jalan + titik kumpul, diekstrak sekali → file JSON statis (lisensi ODbL)</td>
+      <td>Perhitungan rute A* (Rute 1/2/3), direktori titik kumpul, ETA</td>
+      <td>Komplet &amp; bebas; diolah jadi aset lokal → <b>nol panggilan jaringan</b> &amp; tetap jalan di mode cadangan</td>
+    </tr>
+    <tr>
+      <td><b>Data olahan PVMBG</b><br><span class="mono" style="font-size:7.4pt">public/data/*.geojson</span><br><span class="badge b-info">LOKAL</span></td>
+      <td>KRB, aliran lahar, sektor abu, gunung, shelter (studi kasus) — lengkap dengan checksum SHA-256 &amp; waktu di <span class="mono">manifest.json</span></td>
+      <td>Zona bahaya berwarna di peta + filter rute menghindari lahar/awanan</td>
+      <td>Dibundle lokal (14 KB) → ringan, konsisten, dan bisa diverifikasi integritasnya</td>
+    </tr>
+    <tr>
+      <td><b>Laporan lapangan warga</b><br><span class="badge b-info">LOKAL</span></td>
+      <td>Input pengguna (anekdotal, <i>unverified</i>, tanpa auth/DB) — di perangkat</td>
+      <td>Menandai ruas jalan putus/terendam → rute otomatis menghindar (TC-06)</td>
+      <td>Yang melihat langsung paling cepat tahu; tanpa server = <b>tanpa data pribadi terkumpul</b></td>
+    </tr>
+    <tr>
+      <td><b>Lokasi pengguna</b><br><span class="badge b-ok">TANPA KEY</span> <span class="badge b-info">LOKAL</span></td>
+      <td>GPS/IP dari browser. Diproses sepenuhnya di perangkat</td>
+      <td>Deteksi area gunung otomatis + titik awal rute</td>
+      <td>Koordinat <b>tidak pernah dikirim</b> ke server mana pun</td>
+    </tr>
+    <tr>
+      <td><b>Mesin aturan deterministik</b><br><span class="badge b-info">LOKAL</span></td>
+      <td>Algoritma rute/ETA/keputusan berjalan di klien (tanpa panggilan luar)</td>
+      <td>Kartu keputusan, fallback AI, semua angka ETA &amp; jarak</td>
+      <td>Keputusan evakuasi harus <b>bisa diverifikasi</b> dan tak bergantung pihak ketiga</td>
+    </tr>
+  </table>
+
+  <div class="note warn" style="margin:5px 0 0;padding:7px 12px">
+    <b>Keamanan kunci:</b> semua key hanya di <b>Cloudflare Worker</b> &amp; <span class="mono">.env</span> (ter-gitignore) — tak pernah masuk kode pengguna (TC-15); tanpa akun &amp; tanpa pelacakan.
+  </div>
+</section>
+
 <section class="page" id="s7">
   <div class="sec-head">
     <div class="sec-num">07</div>
@@ -914,8 +1010,10 @@
     <tr><td><b>MAGMA Indonesia (PVMBG)</b></td><td>Status gunung, laporan aktivitas, informasi bahaya resmi — via Worker sesuai dokumentasi resmi</td></tr>
     <tr><td><b>© OpenStreetMap contributors</b></td><td>Jaringan jalan, nama jalan, geometri (lisensi ODbL)</td></tr>
     <tr><td><b>Open-Meteo</b></td><td>Curah hujan &amp; prakiraan cuaca</td></tr>
-    <tr><td><b>NASA FIRMS</b></td><td>Titik panas / hotspots</td></tr>
+    <tr><td><b>NASA FIRMS</b></td><td>Titik panas / hotspots (VIIRS SNPP NRT)</td></tr>
+    <tr><td><b>Google Gemini API &amp; Groq</b></td><td>LLM jawaban Asisten AI (via Worker; Groq sebagai cadangan)</td></tr>
     <tr><td><b>Google Gemini TTS</b></td><td>Suara narator video demo (Charon &amp; Puck)</td></tr>
+    <tr><td><b>Freesound &amp; Jamendo</b></td><td>Musik latar &amp; SFX video demo (lisensi Creative Commons)</td></tr>
     <tr><td><b>Remotion</b></td><td>Render video demo</td></tr>
   </table>
 
