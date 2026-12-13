@@ -57,3 +57,6 @@ android/app/build/
 # Model TTS Piper (60 MB) — unduh ulang, lihat video/samples/PILIH_SUARA.md
 video/samples/*.onnx
 video/samples/*.onnx.json
+
+# Paket dokumentasi (staging upload Google Drive — MP4 >100MB tak bisa masuk git)
+dokumentasi/
