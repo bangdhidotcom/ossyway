@@ -62,17 +62,23 @@ export default function StatusBar({
   //  - live  → `dataAsOf` dari Worker (mis. "11 Desember 2026") + jam ambil
   //            terakhir (`statusFetchedAt`) supaya terlihat kapan benar-benar
   //            diambil dari MAGMA;
-  //  - mock  → waktu sinkron manifest (dihasilkan pipeline saat jalan).
-  // Permintaan 12 Des: jangan menampilkan jam statis manifest sebagai "Diperbarui".
+  //  - mock  → jam PERMINTAAN DATA TERAKHIR (`statusFetchedAt`, mengikuti
+  //            setiap kali app memanggil Worker — permintaan 13 Des: angka
+  //            jangan menempel di 17:00 WIB manifest yang statis). Manifest
+  //            hanya jadi cadangan bila belum ada permintaan sama sekali.
+  //            Suffix "data cadangan" = jujur bahwa isinya bukan hasil sinkron
+  //            terbaru (FallbackBanner menjelaskan detailnya).
   const magmaLive = store.volcanoMode === 'live'
   const fetchedAt = store.statusFetchedAt ? formatWib(new Date(store.statusFetchedAt).toISOString()) : ''
   const timestamp = dataAsOf
     ? dataAsOf
     : magmaLive
       ? store.dataAsOf + (fetchedAt ? ` · diambil ${fetchedAt}` : '')
-      : manifest?.updated_at
-        ? formatWib(manifest.updated_at)
-        : MOCK_DATA_AS_OF
+      : fetchedAt
+        ? `${fetchedAt} · data cadangan`
+        : manifest?.updated_at
+          ? formatWib(manifest.updated_at)
+          : MOCK_DATA_AS_OF
   const sizeLabel =
     geojsonKb != null
       ? `${geojsonKb} KB`
@@ -83,14 +89,18 @@ export default function StatusBar({
           : 'memuat…'
   const manifestSyncedAt = manifest?.updated_at ? formatWib(manifest.updated_at) : ''
   // Fase LIVE (11 Des): pipeline menampilkan status MAGMA live bila Worker
-  // berhasil mengambil data; selain itu label jujur (Sinkron manifest / pratinjau).
+  // berhasil mengambil data; mode mock → jam sinkron/permintaan TERAKHIR
+  // (bukan `manifest.updated_at` yang membeku di 17:00 WIB, laporan 13 Des);
+  // manifest hanya fallback bila belum ada permintaan sama sekali.
   const pipeline =
     pipelineStatus ??
     (magmaLive
       ? `MAGMA live · per ${store.dataAsOf}`
-      : manifestSyncedAt
-        ? `Sinkron ${manifestSyncedAt}`
-        : MOCK_PIPELINE)
+      : fetchedAt
+        ? `Sinkron ${fetchedAt}`
+        : manifestSyncedAt
+          ? `Sinkron ${manifestSyncedAt}`
+          : MOCK_PIPELINE)
 
   return (
     <footer
