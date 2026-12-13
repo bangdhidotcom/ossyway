@@ -270,3 +270,9 @@ Asisten AI OSSYWAY memakai **LLM gratis via Worker** dengan guardrail yang ketat
 4. Buat Pull Request
 
 Mohon baca [BLUEPRINT_OSSYWAY.md](docs/BLUEPRINT_OSSYWAY.md) untuk pedoman pengembangan lebih lanjut.
+
+---
+
+## Deskripsi Singkat Aplikasi
+
+**OSSYWAY — Corridor & Evacuation Way** adalah aplikasi web & Android *open-source* untuk **evakuasi bencana vulkanik multi-ancaman** (abu, lahar, gempa, segmen jalan terblokir). Aplikasi menerjemahkan data teknis gunung api — status MAGMA/PVMBG, peta bahaya KRB, anomali panas satelit NASA, cuaca, dan jaringan jalan OpenStreetMap — langsung menjadi **keputusan rute evakuasi aman** yang mudah dipahami warga awam. Dalam ±10 detik, pengguna memilih area (Bromo, Merapi, Semeru, Sinabung), aplikasi memetakan lokasi pada zona bahaya, menghitung rute A* di perangkat (tetap jalan tanpa internet), lalu menampilkan kartu keputusan 4 poin — **status lokasi, rute pilihan, penyesuaian, dan yang wajib dihindari** — plus asisten AI berbasis konteks data nyata. Dibangun *serverless* (Cloudflare Pages + Worker), tanpa akun, tanpa pelacakan, dan mematuhi aturan kompetisi MAGMA 2026 (Worker server-side, cache KV, pembatasan rate, atribusi sumber).
